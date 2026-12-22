@@ -1,3 +1,4 @@
 *.love
 *.png.tmp
 .directory
+dist/

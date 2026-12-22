@@ -62,7 +62,15 @@ Lane keys work by physical position, so they are the same on any keyboard layout
 Four difficulties: Easy, Normal, Hard and **Extreme**, which uses six lanes (three per hand) and more notes. Combo multiplier up to ×4, a crowd meter and saved best scores.
 The language is picked from the system (`LANG`) and can be changed in the menu.
 
-## Install and run
+## Download
+Get the latest version from [**Releases**](https://github.com/anon-load-kzn/sonata/releases/latest):
+
+- **Windows** (7 or newer): download `Sonata-…-windows-64bit.zip` (or `32bit` for old PCs), unzip it and
+  double-click `Sonata.exe`. Nothing to install. The file is not code-signed, so Windows may show
+  "Windows protected your PC": click *More info → Run anyway*.
+- **Linux / macOS**: install [LÖVE 11.5](https://love2d.org) and open `sonata-….love` with it.
+
+## Run from source
 ```sh
 # Debian / Ubuntu / Linux Mint
 sudo apt install love
@@ -104,6 +112,7 @@ original songs from melodies written as `(note, beats)` pairs and chord symbols.
 | `scene.lua` | night landscape with ordered (Bayer) dithering |
 | `lang.lua` | interface text in English and Russian |
 | `songs/` | `.mid` files and their optional `.txt` descriptions |
+| `tools/build.sh` | builds the `.love` file and the Windows zips into `dist/` |
 | `tools/compose_originals.py` | the original songs, written as code (Python standard library only) |
 
 ### Automatic test (no window, no sound)
