@@ -51,6 +51,7 @@ Orchestral pieces are played on the synthesized piano; you play the solo/melody 
 | | Keyboard | Gamepad |
 |---|---|---|
 | Lanes | **S  D  K  L** | Left · Down · A · B |
+| Lanes in Extreme (6) | **A  S  D · J  K  L** | Left · Down · Right · X · A · B |
 | Choose song / difficulty | Arrow keys | D-pad |
 | Play / accept | Enter | A / Start |
 | Pause / back | Esc | Start / Back |
@@ -58,7 +59,7 @@ Orchestral pieces are played on the synthesized piano; you play the solo/melody 
 | Fullscreen | F11 | |
 
 Lane keys work by physical position, so they are the same on any keyboard layout.
-Three difficulties (Easy, Normal, Hard), combo multiplier up to ×4, a crowd meter and saved best scores.
+Four difficulties: Easy, Normal, Hard and **Extreme**, which uses six lanes (three per hand) and more notes. Combo multiplier up to ×4, a crowd meter and saved best scores.
 The language is picked from the system (`LANG`) and can be changed in the menu.
 
 ## Install and run

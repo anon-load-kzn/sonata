@@ -1,6 +1,6 @@
 -- SONATA — a rhythm game with classical music
--- Lanes: S D K L (by physical position, so they work on any keyboard layout).
--- Gamepad: Left, Down, A, B.   Esc: pause / back.   Tab: language.   F11: fullscreen.
+-- Lanes: S D K L, or A S D J K L in Extreme (by physical position, so they work on any keyboard layout).
+-- Gamepad: Left, Down, A, B (Extreme: Left, Down, Right, X, A, B).   Esc: pause / back.   Tab: language.   F11: fullscreen.
 local piano = require("piano")
 local scene = require("scene")
 local lang = require("lang")
@@ -10,7 +10,7 @@ local lg = love.graphics
 local W, H = 455, 256                 -- "hi-bit" resolution, scaled x3 to 1365x768
 local HIT_Y = 222                     -- the line where notes must be hit
 local LANE_W = 30
-local LANE_X0 = math.floor(W / 2 - 2 * LANE_W)
+local LANES, LANE_X0 = 4, 0           -- set by setLayout(): 4 lanes, or 6 in Extreme
 local INTRO = 3.0                     -- countdown seconds before the first note
 
 -- {window in seconds, points, accuracy value}
@@ -21,13 +21,36 @@ local DIFFICULTIES = {
   { gap = 0.95, speed = 85, penalty = 0.035, canLose = false },
   { gap = 0.48, speed = 110, penalty = 0.06, canLose = true },
   { gap = 0.30, speed = 140, penalty = 0.08, canLose = true },
+  { gap = 0.21, speed = 170, penalty = 0.09, canLose = true, lanes = 6 },   -- Extreme
 }
+local DIFF_COLORS = { { 0.71, 0.55, 1.00 }, { 1.00, 0.82, 0.37 }, { 1.00, 0.50, 0.66 }, { 1.00, 0.30, 0.25 } }
 
-local COLORS = { { 0.37, 0.83, 1.00 }, { 0.71, 0.55, 1.00 }, { 1.00, 0.82, 0.37 }, { 1.00, 0.50, 0.66 } }
-local LANE_SCANCODES = { "s", "d", "k", "l" }          -- physical key positions
-local SCANCODE_LANE = { s = 1, d = 2, k = 3, l = 4 }
-local BUTTON_LANE = { dpleft = 1, dpdown = 2, a = 3, b = 4 }
-local laneLabels = { "S", "D", "K", "L" }
+-- Each layout: lane colours, physical key positions (scancodes) and gamepad buttons
+local LAYOUTS = {
+  [4] = {
+    colors = { { 0.37, 0.83, 1.00 }, { 0.71, 0.55, 1.00 }, { 1.00, 0.82, 0.37 }, { 1.00, 0.50, 0.66 } },
+    scancodes = { "s", "d", "k", "l" },
+    buttons = { "dpleft", "dpdown", "a", "b" },
+  },
+  [6] = {
+    colors = { { 0.37, 0.83, 1.00 }, { 0.45, 0.62, 1.00 }, { 0.71, 0.55, 1.00 },
+               { 1.00, 0.82, 0.37 }, { 1.00, 0.62, 0.40 }, { 1.00, 0.50, 0.66 } },
+    scancodes = { "a", "s", "d", "j", "k", "l" },
+    buttons = { "dpleft", "dpdown", "dpright", "x", "a", "b" },
+  },
+}
+local laneColors, laneLabels, SCANCODE_LANE, BUTTON_LANE
+
+local function setLayout(n)
+  local L = LAYOUTS[n]
+  LANES, laneColors, laneLabels = n, L.colors, L.labels or L.scancodes
+  LANE_X0 = math.floor(W / 2 - n / 2 * LANE_W)
+  SCANCODE_LANE, BUTTON_LANE = {}, {}
+  for i = 1, n do
+    SCANCODE_LANE[L.scancodes[i]] = i
+    BUTTON_LANE[L.buttons[i]] = i
+  end
+end
 
 local state = "loading"
 local canvas, fontSmall, fontMedium, fontBig
@@ -101,15 +124,17 @@ end
 
 -- Show the real key names of the user's keyboard layout (on AZERTY, Dvorak... the letters differ)
 local function updateLaneLabels()
-  for i, sc in ipairs(LANE_SCANCODES) do
-    local key = love.keyboard.getKeyFromScancode(sc)
-    if key and key ~= "unknown" and key ~= "" then
-      laneLabels[i] = key:upper()
-    else
-      laneLabels[i] = sc:upper()
+  for _, L in pairs(LAYOUTS) do
+    L.labels = {}
+    for i, sc in ipairs(L.scancodes) do
+      local key = love.keyboard.getKeyFromScancode(sc)
+      L.labels[i] = (key and key ~= "unknown" and key ~= "") and key:upper() or sc:upper()
     end
   end
+  setLayout(LANES)
 end
+
+local function layoutFor(d) return DIFFICULTIES[d].lanes or 4 end
 
 local function bestKey() return songs[songIndex].file .. ":" .. difficulty end
 
@@ -199,7 +224,8 @@ local function buildChart(song, diff)
     end
   end
   local chart, playable = {}, {}
-  local lastT, lastPitch, lane = -99, nil, 2
+  local lanes = diff.lanes or 4
+  local lastT, lastPitch, lane = -99, nil, math.floor(lanes / 2)
   for _, g in ipairs(groups) do
     local top = g[1]
     for k = 2, #g do
@@ -211,9 +237,10 @@ local function buildChart(song, diff)
     if gap >= diff.gap or (melodic and gap >= diff.gap * 0.5) then
       if lastPitch then
         local d = n[2] - lastPitch
-        if d > 0 then lane = lane + (d >= 5 and 2 or 1)
-        elseif d < 0 then lane = lane - (d <= -5 and 2 or 1) end
-        if lane > 4 then lane = 3 elseif lane < 1 then lane = 2 end
+        local step = math.abs(d) >= 5 and 2 or 1
+        if lanes > 4 and math.abs(d) >= 9 then step = 3 end
+        if d > 0 then lane = lane + step elseif d < 0 then lane = lane - step end
+        if lane > lanes then lane = lanes - 1 elseif lane < 1 then lane = 2 end
       end
       chart[#chart + 1] = { t = g.t, lane = lane, note = top }
       playable[top] = true
@@ -226,6 +253,7 @@ end
 ---------------------------------------------------------------- gameplay
 local function startGame()
   local song, diff = songs[songIndex], DIFFICULTIES[difficulty]
+  setLayout(layoutFor(difficulty))
   local chart, playable = buildChart(song, diff)
   local finish = 0
   for _, n in ipairs(song.notes) do finish = math.max(finish, n[1] + math.min(n[3], 2)) end
@@ -242,8 +270,9 @@ local function startGame()
     score = 0, combo = 0, maxCombo = 0, crowd = 0.5,
     counts = { 0, 0, 0, 0 },            -- perfect, good, ok, miss
     popups = {}, sparks = {},
-    held = { false, false, false, false }, glow = { 0, 0, 0, 0 },
+    held = {}, glow = {},
   }
+  for l = 1, LANES do game.held[l], game.glow[l] = false, 0 end
   piano.silence()
   state = "playing"
   if TEST then
@@ -284,7 +313,7 @@ local function spawnSparks(lane, judgement)
   for _ = 1, 14 - judgement * 3 do
     game.sparks[#game.sparks + 1] = {
       x = x, y = HIT_Y, vx = love.math.random(-60, 60), vy = love.math.random(-110, -30),
-      life = 0.4 + love.math.random() * 0.3, color = COLORS[lane],
+      life = 0.4 + love.math.random() * 0.3, color = laneColors[lane],
     }
   end
 end
@@ -327,7 +356,7 @@ local function press(lane)
       g.score = g.score + j[2] * multiplier(g.combo)
       g.crowd = math.min(1, g.crowd + 0.02)
       piano.play(g.song.notes[target.note][2], 0.85, g.song.instrument)
-      popup(idx, COLORS[lane])
+      popup(idx, laneColors[lane])
       spawnSparks(lane, idx)
       return
     end
@@ -364,7 +393,7 @@ local function updateGame(dt)
     end
   end
 
-  for l = 1, 4 do g.glow[l] = math.max(0, g.glow[l] - dt * 4) end
+  for l = 1, LANES do g.glow[l] = math.max(0, g.glow[l] - dt * 4) end
   for i = #g.popups, 1, -1 do
     local p = g.popups[i]
     p.life = p.life - dt
@@ -429,7 +458,7 @@ end
 
 -- Metallic gem: dark outline, bevelled body (light top, colour middle, dark bottom), specular glint
 local function drawGem(lane, y, grey)
-  local c = grey and { 0.42, 0.42, 0.48 } or COLORS[lane]
+  local c = grey and { 0.42, 0.42, 0.48 } or laneColors[lane]
   local x = LANE_X0 + (lane - 1) * LANE_W + 4
   y = math.floor(y)
   local o = shade(c, 0.25)
@@ -454,28 +483,32 @@ local function drawGame()
   scene.draw(clock)
 
   -- the note highway
-  glassPanel(LANE_X0 - 4, -4, LANE_W * 4 + 8, H + 8)
-  for l = 1, 4 do
+  glassPanel(LANE_X0 - 4, -4, LANE_W * LANES + 8, H + 8)
+  for l = 1, LANES do
     if g.glow[l] > 0 then
-      local col = COLORS[l]
+      local col = laneColors[l]
       lg.setColor(col[1], col[2], col[3], g.glow[l] * 0.18)
       lg.rectangle("fill", LANE_X0 + (l - 1) * LANE_W, 0, LANE_W, HIT_Y)
     end
   end
   lg.setColor(1, 1, 1, 0.08)
-  for l = 1, 3 do lg.rectangle("fill", LANE_X0 + l * LANE_W, 0, 1, H) end
+  for l = 1, LANES - 1 do lg.rectangle("fill", LANE_X0 + l * LANE_W, 0, 1, H) end
+  if LANES == 6 then                                 -- Extreme: mark the split between both hands
+    lg.setColor(STEEL[1], STEEL[2], STEEL[3], 0.35)
+    lg.rectangle("fill", LANE_X0 + 3 * LANE_W, 0, 1, H)
+  end
   -- a beat line every second
   lg.setColor(1, 1, 1, 0.1)
   local first = math.ceil(g.t)
   for b = first, first + 4 do
     local y = math.floor(HIT_Y - (b - g.t) * g.diff.speed)
-    if y > 0 then lg.rectangle("fill", LANE_X0, y, LANE_W * 4, 1) end
+    if y > 0 then lg.rectangle("fill", LANE_X0, y, LANE_W * LANES, 1) end
   end
 
   -- receptors
   setUIFont(fontSmall)
-  for l = 1, 4 do
-    local col = COLORS[l]
+  for l = 1, LANES do
+    local col = laneColors[l]
     local x = LANE_X0 + (l - 1) * LANE_W + 4
     if g.held[l] then
       lg.setColor(col[1], col[2], col[3], 0.45)
@@ -519,12 +552,13 @@ local function drawGame()
   end
 
   -- score (left side)
-  glassPanel(4, 4, 150, g.combo >= 2 and 68 or 40)
+  local panelW = math.min(150, LANE_X0 - 10)        -- narrower when the 6-lane highway is wider
+  glassPanel(4, 4, panelW, g.combo >= 2 and 68 or 40)
   setUIFont(fontSmall)
   lg.setColor(0.8, 0.75, 0.95)
   local title = lang.pick(g.song.title)
-  if fontSmall:getWidth(title) > 140 then           -- shorten long titles so they stay inside the panel
-    while fontSmall:getWidth(title .. "…") > 140 do title = title:sub(1, -2):gsub("[\128-\191]+$", "") end
+  if fontSmall:getWidth(title) > panelW - 10 then   -- shorten long titles so they stay inside the panel
+    while fontSmall:getWidth(title .. "…") > panelW - 10 do title = title:sub(1, -2):gsub("[\128-\191]+$", "") end
     title = title .. "…"
   end
   uiPrint(title, 8, 8)
@@ -589,7 +623,7 @@ local function drawMenu()
   centered("<  " .. lang.pick(s.title) .. "  >", 94, fontMedium)
   centered(lang.pick(s.composer), 116, fontSmall, { 0.8, 0.75, 0.95 })
   centered(tr.difficulty .. ":  -  " .. tr.difficulties[difficulty] .. "  +", 138, fontSmall,
-    COLORS[difficulty + 1])
+    DIFF_COLORS[difficulty])
   centered(tr.best .. ": " .. (bests[bestKey()] or 0), 152, fontSmall, { 1, 0.85, 0.4 })
   if math.floor(clock * 2) % 2 == 0 then
     centered(tr.press_play, 176, fontMedium, { 1, 0.95, 0.8 })
@@ -773,8 +807,8 @@ local function action(a)              -- menu actions, from keyboard or gamepad
     end
     if a == "up" then songIndex = (songIndex - 2) % #songs + 1
     elseif a == "down" then songIndex = songIndex % #songs + 1
-    elseif a == "left" then difficulty = math.max(1, difficulty - 1)
-    elseif a == "right" then difficulty = math.min(#DIFFICULTIES, difficulty + 1)
+    elseif a == "left" then difficulty = math.max(1, difficulty - 1); setLayout(layoutFor(difficulty))
+    elseif a == "right" then difficulty = math.min(#DIFFICULTIES, difficulty + 1); setLayout(layoutFor(difficulty))
     elseif a == "accept" then startGame()
     elseif a == "back" then love.event.quit() end
   elseif state == "playing" then
@@ -836,10 +870,10 @@ function love.gamepadreleased(_, button)
   if game and BUTTON_LANE[button] then game.held[BUTTON_LANE[button]] = false end
 end
 
--- Generic joysticks that LÖVE does not recognise as gamepads: buttons 1-4 are the lanes
+-- Generic joysticks that LÖVE does not recognise as gamepads: buttons 1-4 (or 1-6) are the lanes
 function love.joystickpressed(joy, button)
   if joy:isGamepad() then return end
-  if state == "playing" and button >= 1 and button <= 4 then
+  if state == "playing" and button >= 1 and button <= LANES then
     press(button)
   elseif button == 10 or button == 1 then
     action(state == "playing" and "back" or "accept")
@@ -847,7 +881,7 @@ function love.joystickpressed(joy, button)
 end
 
 function love.joystickreleased(joy, button)
-  if not joy:isGamepad() and game and button >= 1 and button <= 4 then game.held[button] = false end
+  if not joy:isGamepad() and game and button >= 1 and button <= LANES then game.held[button] = false end
 end
 
 function love.joystickhat(joy, _, dir)
