@@ -6,13 +6,19 @@ A rhythm game with **classical music**, in the spirit of *Guitar Hero*, made wit
 Notes fall in time with the score and, when you hit them on the beat, **you play the melody**.
 
 Built for **old and modest PCs**: it runs at 60 FPS on a netbook with a Celeron N2808 and 4 GB of RAM.
-*Hi-bit* graphics (pixel art at 455×256, scaled ×3) and a piano synthesized in real time:
+*Hi-bit* graphics with a modern metal-and-glass look (pixel art at 455×256, scaled ×3) and a piano synthesized in real time:
 there are no audio files, the sound comes straight from the MIDI score.
 
 ## Songs
-- **Moonlight Sonata** — L. v. Beethoven, Piano Sonata No. 14, 1st movement
+| Piece | Composer |
+|---|---|
+| **Moonlight Sonata** (1st movement) | L. v. Beethoven |
+| **The Four Seasons: Spring** (I. Allegro) | A. Vivaldi |
+| **The Four Seasons: Summer** (III. Presto) | A. Vivaldi |
+| **The Four Seasons: Winter** (I. Allegro non molto) | A. Vivaldi |
+| **La traviata: Brindisi** (*Libiamo ne' lieti calici*) | G. Verdi |
 
-Coming next: Vivaldi's *The Four Seasons*.
+Orchestral pieces are played on the synthesized piano; you play the solo/melody line.
 
 ## How to play
 | | Keyboard | Gamepad |
@@ -66,9 +72,11 @@ The game plays itself and saves screenshots to `~/.local/share/love/sonata/`.
 
 ## License
 - **Code:** [GPL-3.0](LICENSE). You may use, study, improve and share it; modified versions you distribute must stay free too.
-- **Moonlight Sonata:** MIDI file from the [Mutopia Project](https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=276),
-  [CC BY-SA 2.5](https://creativecommons.org/licenses/by-sa/2.5/). Beethoven's work itself is in the public domain.
+- **Music:** the compositions are in the public domain. The MIDI files come from the [Mutopia Project](https://www.mutopiaproject.org):
+  - Moonlight Sonata ([piece 276](https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=276)) — [CC BY-SA 2.5](https://creativecommons.org/licenses/by-sa/2.5/)
+  - Spring, Summer, Winter ([301](https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=301), [336](https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=336), [351](https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=351)) — [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/)
+  - La traviata, Brindisi ([1215](https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=1215)) — public domain
 - **Font:** DejaVu Sans, Bitstream Vera license (see [fonts/LICENSE-DejaVu.txt](fonts/LICENSE-DejaVu.txt)).
 
 ---
-Made by **Kuznetsov** · free software for the community 🐧
+Made by **Anon.Load** · free software for the community 🐧

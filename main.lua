@@ -156,8 +156,11 @@ local function startGame()
   local chart, playable = buildChart(song, diff)
   local finish = 0
   for _, n in ipairs(song.notes) do finish = math.max(finish, n[1] + math.min(n[3], 2)) end
+  -- dense orchestral scores (many notes per second) get a softer accompaniment so it does not saturate
+  local density = #song.notes / math.max(1, finish)
+  local accVolume = 0.45 * math.min(1, math.sqrt(6 / density))
   game = {
-    song = song, diff = diff, chart = chart, playable = playable,
+    song = song, diff = diff, chart = chart, playable = playable, accVolume = accVolume,
     t = -INTRO, autoIdx = 1, judgeIdx = 1, drawIdx = 1, finish = finish + 2,
     score = 0, combo = 0, maxCombo = 0, crowd = 0.5,
     counts = { 0, 0, 0, 0 },            -- perfect, good, ok, miss
@@ -259,7 +262,7 @@ local function updateGame(dt)
   while g.autoIdx <= #notes and notes[g.autoIdx][1] <= g.t do
     if not g.playable[g.autoIdx] then
       local n = notes[g.autoIdx]
-      piano.play(n[2], 0.45 * n[4])
+      piano.play(n[2], g.accVolume * n[4])
     end
     g.autoIdx = g.autoIdx + 1
   end
@@ -296,18 +299,70 @@ local function updateGame(dt)
 end
 
 ---------------------------------------------------------------- drawing
+-- Modern "metal + glass" look, translated to pixel art --------------------------
+local STEEL = { 0.72, 0.77, 0.88 }
+
+local function mix(c, k, a) return { c[1] + (k[1] - c[1]) * a, c[2] + (k[2] - c[2]) * a, c[3] + (k[3] - c[3]) * a } end
+local function shade(c, f) return { c[1] * f, c[2] * f, c[3] * f } end
+local WHITE = { 1, 1, 1 }
+
+-- Frosted glass panel: translucent body, diagonal sheen, bright 1px rim, top highlight
+local function glassPanel(x, y, w, h, alpha)
+  alpha = alpha or 1
+  lg.setColor(0.04, 0.03, 0.10, 0.55 * alpha)
+  lg.rectangle("fill", x, y, w, h, 4)
+  lg.setColor(0.60, 0.66, 0.90, 0.10 * alpha)
+  lg.rectangle("fill", x, y, w, h, 4)
+  lg.setScissor(x, y, w, h)
+  lg.setColor(1, 1, 1, 0.05 * alpha)
+  for i = 0, 2 do
+    local bx = x + 12 + i * 16
+    lg.polygon("fill", bx, y, bx + 8 - i * 2, y, bx + 8 - i * 2 - h * 0.7, y + h, bx - h * 0.7, y + h)
+  end
+  lg.setScissor()
+  lg.setColor(STEEL[1], STEEL[2], STEEL[3], 0.45 * alpha)
+  lg.rectangle("line", x + 0.5, y + 0.5, w - 1, h - 1, 4)
+  lg.setColor(1, 1, 1, 0.45 * alpha)
+  lg.rectangle("fill", x + 4, y + 1, w - 8, 1)
+end
+
+-- Chrome text: steel base, bright upper half, dark "horizon" line in the middle
+local function chromeText(text, y, font)
+  lg.setFont(font)
+  local x = math.floor((W - font:getWidth(text)) / 2)
+  local h = font:getHeight()
+  lg.setColor(0, 0, 0, 0.7)
+  lg.print(text, x + 1, y + 2)
+  lg.setColor(0.55, 0.6, 0.72)
+  lg.print(text, x, y)
+  lg.setScissor(0, y, W, math.floor(h * 0.52))
+  lg.setColor(0.96, 0.97, 1)
+  lg.print(text, x, y)
+  lg.setScissor(0, y + math.floor(h * 0.52), W, 1)
+  lg.setColor(0.35, 0.38, 0.5)
+  lg.print(text, x, y)
+  lg.setScissor()
+end
+
+-- Metallic gem: dark outline, bevelled body (light top, colour middle, dark bottom), specular glint
 local function drawGem(lane, y, grey)
-  local c = grey and { 0.4, 0.4, 0.45 } or COLORS[lane]
+  local c = grey and { 0.42, 0.42, 0.48 } or COLORS[lane]
   local x = LANE_X0 + (lane - 1) * LANE_W + 4
   y = math.floor(y)
-  lg.setColor(c[1] * 0.4, c[2] * 0.4, c[3] * 0.4)
-  lg.rectangle("fill", x, y - 4, 22, 9, 3)
+  local o = shade(c, 0.25)
+  lg.setColor(o[1], o[2], o[3], 1)
+  lg.rectangle("fill", x, y - 5, 22, 11, 3)
+  local top = mix(c, WHITE, 0.55)
+  lg.setColor(top)
+  lg.rectangle("fill", x + 1, y - 4, 20, 3, 2)
   lg.setColor(c)
-  lg.rectangle("fill", x + 1, y - 3, 20, 7, 2)
-  lg.setColor(1, 1, 1, grey and 0.2 or 0.85)
-  lg.rectangle("fill", x + 4, y - 3, 12, 1)
-  lg.setColor(c[1] * 0.7, c[2] * 0.7, c[3] * 0.7)
-  lg.rectangle("fill", x + 3, y + 2, 16, 1)
+  lg.rectangle("fill", x + 1, y - 2, 20, 4)
+  local bottom = shade(c, 0.55)
+  lg.setColor(bottom)
+  lg.rectangle("fill", x + 1, y + 2, 20, 3, 2)
+  lg.setColor(1, 1, 1, grey and 0.25 or 0.95)
+  lg.rectangle("fill", x + 3, y - 4, 8, 1)
+  lg.rectangle("fill", x + 17, y - 3, 1, 1)
 end
 
 local function drawGame()
@@ -316,8 +371,7 @@ local function drawGame()
   scene.draw(clock)
 
   -- the note highway
-  lg.setColor(0.02, 0.01, 0.08, 0.62)
-  lg.rectangle("fill", LANE_X0 - 3, 0, LANE_W * 4 + 6, H)
+  glassPanel(LANE_X0 - 4, -4, LANE_W * 4 + 8, H + 8)
   for l = 1, 4 do
     if g.glow[l] > 0 then
       local col = COLORS[l]
@@ -344,8 +398,12 @@ local function drawGame()
       lg.setColor(col[1], col[2], col[3], 0.45)
       lg.rectangle("fill", x, HIT_Y - 5, 22, 11, 3)
     end
+    lg.setColor(STEEL[1], STEEL[2], STEEL[3], 0.95)
+    lg.rectangle("line", x - 0.5, HIT_Y - 5.5, 23, 12, 4)
     lg.setColor(col[1], col[2], col[3], 0.9)
     lg.rectangle("line", x + 0.5, HIT_Y - 4.5, 21, 10, 3)
+    lg.setColor(1, 1, 1, 0.7)
+    lg.rectangle("fill", x + 3, HIT_Y - 6, 10, 1)
     lg.setColor(1, 1, 1, g.held[l] and 1 or 0.6)
     lg.print(laneLabels[l], x + 11 - math.floor(fontSmall:getWidth(laneLabels[l]) / 2), HIT_Y + 8)
   end
@@ -378,12 +436,22 @@ local function drawGame()
   end
 
   -- score (left side)
+  glassPanel(4, 4, 150, g.combo >= 2 and 68 or 40)
   lg.setFont(fontSmall)
   lg.setColor(0.8, 0.75, 0.95)
-  lg.print(lang.pick(g.song.title) .. "  ·  " .. tr.difficulties[difficulty], 8, 8)
+  local title = lang.pick(g.song.title)
+  if fontSmall:getWidth(title) > 140 then           -- shorten long titles so they stay inside the panel
+    while fontSmall:getWidth(title .. "…") > 140 do title = title:sub(1, -2):gsub("[\128-\191]+$", "") end
+    title = title .. "…"
+  end
+  lg.print(title, 8, 8)
   lg.setFont(fontMedium)
   lg.setColor(1, 1, 1)
-  lg.print(tostring(g.score), 8, 20)
+  local scoreText = tostring(g.score)
+  lg.print(scoreText, 8, 20)
+  lg.setFont(fontSmall)
+  lg.setColor(STEEL)
+  lg.print(tr.difficulties[difficulty], 14 + fontMedium:getWidth(scoreText), 27)
   if g.combo >= 2 then
     lg.setFont(fontSmall)
     lg.setColor(1, 0.85, 0.4)
@@ -397,12 +465,15 @@ local function drawGame()
 
   -- crowd meter (right side)
   local bx, by, bh = W - 22, 70, 120
-  lg.setColor(0, 0, 0, 0.6)
-  lg.rectangle("fill", bx - 1, by - 1, 10, bh + 2)
+  glassPanel(bx - 4, by - 4, 16, bh + 8)
+  lg.setColor(0, 0, 0, 0.5)
+  lg.rectangle("fill", bx, by, 8, bh)
   local c = g.crowd
   lg.setColor(c < 0.3 and { 0.95, 0.3, 0.3 } or c < 0.6 and { 1, 0.8, 0.3 } or { 0.4, 0.95, 0.5 })
   local filled = math.floor(bh * c)
   lg.rectangle("fill", bx, by + bh - filled, 8, filled)
+  lg.setColor(1, 1, 1, 0.35)
+  lg.rectangle("fill", bx + 1, by + bh - filled, 2, filled)
   lg.setFont(fontSmall)
   lg.setColor(0.85, 0.8, 0.95)
   lg.print(tr.crowd, W - 8 - fontSmall:getWidth(tr.crowd), by + bh + 4)
@@ -423,7 +494,7 @@ local function drawMenu()
   scene.draw(clock)
   lg.setColor(0, 0, 0, 0.35)
   lg.rectangle("fill", 0, 0, W, H)
-  centered("SONATA", 22, fontBig, { 1, 0.95, 0.8 })
+  chromeText("SONATA", 20, fontBig)
   centered(tr.subtitle, 62, fontSmall, { 0.8, 0.75, 0.95 })
 
   if #songs == 0 then
@@ -431,6 +502,7 @@ local function drawMenu()
     return
   end
   local s = songs[songIndex]
+  glassPanel(40, 86, W - 80, 82)
   centered("<  " .. lang.pick(s.title) .. "  >", 94, fontMedium)
   centered(lang.pick(s.composer), 116, fontSmall, { 0.8, 0.75, 0.95 })
   centered(tr.difficulty .. ":  -  " .. tr.difficulties[difficulty] .. "  +", 138, fontSmall,
@@ -452,11 +524,12 @@ local function drawResult()
   lg.setColor(0, 0, 0, 0.5)
   lg.rectangle("fill", 0, 0, W, H)
   local r = result
+  glassPanel(40, 80, W - 80, 80)
   if r.lost then
     centered(tr.crowd_left, 40, fontMedium, { 0.95, 0.5, 0.5 })
     centered(tr.try_again, 64, fontSmall, { 0.8, 0.75, 0.95 })
   else
-    centered(r.grade, 20, fontBig, { 1, 0.85, 0.4 })
+    chromeText(r.grade, 18, fontBig)
     centered(tr.accuracy:format(math.floor(r.accuracy * 100 + 0.5)), 64, fontSmall)
   end
   centered(tr.score:format(r.score), 86, fontMedium)
@@ -489,7 +562,13 @@ end
 
 local function testUpdate()
   if state == "menu" then
-    if clock > 1 then screenshot("menu"); difficulty = 2; startGame() end
+    if clock > 1 then
+      local wanted = os.getenv("SONATA_SONG")
+      for i, s in ipairs(songs) do
+        if wanted and s.file:find(wanted, 1, true) then songIndex = i end
+      end
+      screenshot("menu"); difficulty = tonumber(os.getenv("SONATA_DIFF") or "2"); startGame()
+    end
   elseif state == "playing" then
     local g = game
     for k = g.judgeIdx, math.min(#g.chart, g.judgeIdx + 3) do   -- plays by itself, missing on purpose sometimes
@@ -549,7 +628,8 @@ function love.draw()
     if state == "paused" then
       lg.setColor(0, 0, 0, 0.6)
       lg.rectangle("fill", 0, 0, W, H)
-      centered(tr.paused, 90, fontBig, { 1, 0.95, 0.8 })
+      glassPanel(100, 80, W - 200, 80)
+      chromeText(tr.paused, 88, fontBig)
       centered(tr.pause_help, 140, fontSmall)
     end
   elseif state == "result" then drawResult() end

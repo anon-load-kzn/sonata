@@ -6,13 +6,19 @@
 Ноты падают в такт партитуре, и если вы попадаете вовремя, **мелодию играете вы**.
 
 Создана для **старых и слабых компьютеров**: идёт с частотой 60 кадров в секунду на нетбуке
-с Celeron N2808 и 4 ГБ памяти. Графика в стиле *hi-bit* (пиксель-арт 455×256 с увеличением ×3)
+с Celeron N2808 и 4 ГБ памяти. Графика в стиле *hi-bit* с современным оформлением «металл и стекло» (пиксель-арт 455×256 с увеличением ×3)
 и пианино, синтезируемое в реальном времени: звуковых файлов нет, звук создаётся прямо из MIDI-партитуры.
 
 ## Мелодии
-- **Лунная соната** — Л. ван Бетховен, соната № 14, 1-я часть
+| Произведение | Композитор |
+|---|---|
+| **Лунная соната** (1-я часть) | Л. ван Бетховен |
+| **Времена года: Весна** (I. Allegro) | А. Вивальди |
+| **Времена года: Лето** (III. Presto) | А. Вивальди |
+| **Времена года: Зима** (I. Allegro non molto) | А. Вивальди |
+| **Травиата: Застольная** (*Libiamo ne' lieti calici*) | Дж. Верди |
 
-Скоро: «Времена года» Вивальди.
+Оркестровые произведения звучат на синтезированном пианино; вы играете партию солиста / мелодию.
 
 ## Как играть
 | | Клавиатура | Геймпад |
@@ -68,9 +74,11 @@ SDL_VIDEODRIVER=offscreen ALSOFT_DRIVERS=null SONATA_TEST=1 SONATA_LANG=ru love 
 ## Лицензия
 - **Код:** [GPL-3.0](LICENSE). Его можно использовать, изучать, улучшать и распространять;
   распространяемые изменённые версии тоже должны оставаться свободными.
-- **Лунная соната:** MIDI-файл из [Mutopia Project](https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=276),
-  [CC BY-SA 2.5](https://creativecommons.org/licenses/by-sa/2.5/). Само произведение Бетховена — общественное достояние.
+- **Музыка:** сами произведения — общественное достояние. MIDI-файлы взяты из [Mutopia Project](https://www.mutopiaproject.org):
+  - Лунная соната ([№ 276](https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=276)) — [CC BY-SA 2.5](https://creativecommons.org/licenses/by-sa/2.5/)
+  - Весна, Лето, Зима ([301](https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=301), [336](https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=336), [351](https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=351)) — [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/)
+  - Травиата, Застольная ([1215](https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=1215)) — общественное достояние
 - **Шрифт:** DejaVu Sans, лицензия Bitstream Vera (см. [fonts/LICENSE-DejaVu.txt](fonts/LICENSE-DejaVu.txt)).
 
 ---
-Автор: **Kuznetsov** · свободное ПО для сообщества 🐧
+Автор: **Anon.Load** · свободное ПО для сообщества 🐧
