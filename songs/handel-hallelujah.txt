@@ -1,0 +1,5 @@
+title_en = Hallelujah Chorus
+title_ru = Аллилуйя
+composer_en = G. F. Handel - Messiah
+composer_ru = Г. Ф. Гендель - «Мессия»
+credit = MIDI: Mutopia Project (public domain)

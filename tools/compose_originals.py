@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Original songs for Sonata, written as code and saved as standard MIDI files.
 
-Three original compositions in a bright 16-bit console style (melody, bass, chords and drums).
+Three original compositions in a bright 16-bit console style (melody, bass, chords and drums),
+plus an arrangement of the theme of Verdi's "La donna è mobile" (Rigoletto, 1851, public domain).
 They are also an example of how to create your own songs: describe the melody as
 (note, beats) pairs and the harmony as chord symbols, then run:
 
@@ -42,14 +43,16 @@ def chord(symbol):
 
 
 class Song:
-    def __init__(self, bpm, programs):
+    def __init__(self, bpm, programs, bar_beats=4, time_signature=(4, 2)):
         self.bpm = bpm
+        self.bar_beats = bar_beats   # quarter-note beats per bar (3/8 = 1.5)
+        self.time_signature = time_signature
         self.tracks = {name: [] for name in ("melody", "bass", "chords", "drums")}
         self.programs = programs     # General MIDI instruments, for other MIDI players
         self.bar = 0                 # current bar while composing
 
     def note(self, track, beat, midi_note, beats, velocity):
-        start = self.bar * 4 + beat
+        start = self.bar * self.bar_beats + beat
         self.tracks[track].append((start, beats, midi_note, velocity))
 
     def melody(self, bars):
@@ -58,9 +61,9 @@ class Song:
             beat = 0
             for name, beats in bar:
                 if name != "r":
-                    self.note("melody", 4 * b + beat, pitch(name), beats * 0.92, 100)
+                    self.note("melody", self.bar_beats * b + beat, pitch(name), beats * 0.92, 100)
                 beat += beats
-            assert abs(beat - 4) < 1e-6, "bar %d has %s beats" % (b + 1, beat)
+            assert abs(beat - self.bar_beats) < 1e-6, "bar %d has %s beats" % (b + 1, beat)
 
     def section(self, chords, melody, groove):
         """One section: chords (one per bar, or a tuple for two per bar), melody bars, groove function."""
@@ -93,7 +96,7 @@ def write_midi(song, path):
 
     tempo = int(60_000_000 / song.bpm)
     chunks = [track_chunk([(0, 0, b"\xff\x51\x03" + tempo.to_bytes(3, "big")),
-                           (0, 0, b"\xff\x58\x04\x04\x02\x18\x08")])]
+                           (0, 0, b"\xff\x58\x04" + bytes([song.time_signature[0], song.time_signature[1], 24, 8]))])]
     channels = {"melody": 0, "bass": 1, "chords": 2, "drums": 9}
     for name, notes in song.tracks.items():
         ch = channels[name]
@@ -186,7 +189,7 @@ def intro(s, chord_symbol, bars, groove):
     for _ in range(bars):
         start = s.bar
         groove(s, (chord_symbol, chord_symbol), 1)
-        s.tracks["chords"] = [n for n in s.tracks["chords"] if n[0] < start * 4]  # bass + drums only
+        s.tracks["chords"] = [n for n in s.tracks["chords"] if n[0] < start * s.bar_beats]  # bass + drums only
         s.bar += 1
 
 
@@ -303,14 +306,63 @@ def neon_canyon_dash():
     return s
 
 
+# ------------------------------------------------------------------ 4. La donna è mobile (Verdi)
+def groove_waltz(s, halves, b):
+    """3/8 "oom-pah-pah": bass on the first eighth, chord on the other two."""
+    c = halves[0]
+    s.note("bass", 0, bass_root(c, 35), 0.45, 85)
+    for n in voicing(c, 54):
+        s.note("chords", 0.5, n, 0.4, 55)
+        s.note("chords", 1.0, n, 0.4, 50)
+
+
+def la_donna_e_mobile():
+    """Theme of "La donna è mobile" in B major, 3/8, as in W. V. Wallace's public-domain piano
+    transcription (1855); the middle section is a short bridge written for this arrangement."""
+    s = Song(84, {"melody": 0, "bass": 32, "chords": 0}, bar_beats=1.5, time_signature=(3, 3))
+    A_chords = ["F#7", "B", "B", "F#7", "C#m", "G#7", "F#7", "B"]
+    A = [
+        [("A#4", .5), ("A#4", .5), ("A#4", .5)],
+        [("C#5", .375), ("B4", .125), ("G#4", 1)],
+        [("B4", .5), ("B4", .5), ("B4", .5)],
+        [("D#5", .375), ("C#5", .125), ("A#4", 1)],
+        [("C#5", .5), ("C#5", .5), ("C#5", .5)],
+        [("E5", .375), ("D#5", .125), ("B#4", 1)],
+        [("C#5", .5), ("D#5", .5), ("E5", .5)],
+        [("D#5", .5), ("B4", 1)],
+    ]
+    A_high = A[:7] + [[("F#5", .5), ("B5", 1)]]          # same phrase, ending on the high B
+    bridge_chords = ["B", "F#7", "G#m", "D#7", "E", "B", "C#7", "F#7"]
+    bridge = [
+        [("F#4", .5), ("B4", .5), ("D#5", .5)],
+        [("C#5", .75), ("A#4", .25), ("F#4", .5)],
+        [("G#4", .5), ("B4", .5), ("D#5", .5)],
+        [("C#5", .75), ("B4", .25), ("A#4", .5)],
+        [("G#4", .5), ("B4", .5), ("E5", .5)],
+        [("D#5", .75), ("C#5", .25), ("B4", .5)],
+        [("G#4", .5), ("B4", .5), ("E#5", .5)],
+        [("F#5", 1), ("E5", .5)],
+    ]
+    intro(s, "B", 2, groove_waltz)
+    for _ in range(2):
+        s.section(A_chords, A, groove_waltz)
+        s.section(A_chords, A_high, groove_waltz)
+        s.section(bridge_chords, bridge, groove_waltz)
+    s.section(A_chords, A, groove_waltz)
+    s.section(A_chords, A_high, groove_waltz)
+    ending(s, "B")
+    return s
+
+
 if __name__ == "__main__":
     here = os.path.dirname(os.path.abspath(__file__))
     out = os.path.join(here, "..", "songs")
     for name, make in (("original-sunny-loop-valley", sunny_loop_valley),
                        ("original-turquoise-shore", turquoise_shore),
-                       ("original-neon-canyon-dash", neon_canyon_dash)):
+                       ("original-neon-canyon-dash", neon_canyon_dash),
+                       ("verdi-rigoletto-donna-mobile", la_donna_e_mobile)):
         song = make()
         write_midi(song, os.path.join(out, name + ".mid"))
-        seconds = song.bar * 4 * 60 / song.bpm
+        seconds = song.bar * song.bar_beats * 60 / song.bpm
         print("%-30s %3d bars  %3.0f s  %d notes" % (name, song.bar, seconds,
                                                      sum(len(t) for t in song.tracks.values())))

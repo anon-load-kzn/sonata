@@ -1,0 +1,5 @@
+title_en = Carmen: Prelude
+title_ru = Кармен: Увертюра
+composer_en = G. Bizet - Carmen
+composer_ru = Ж. Бизе - «Кармен»
+credit = MIDI: Mutopia Project (CC BY-SA 2.5)

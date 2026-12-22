@@ -1,0 +1,5 @@
+title_en = The Blue Danube
+title_ru = На прекрасном голубом Дунае
+composer_en = J. Strauss II - main theme
+composer_ru = И. Штраус (сын) - главная тема
+credit = MIDI: Mutopia Project (CC BY-SA 4.0)

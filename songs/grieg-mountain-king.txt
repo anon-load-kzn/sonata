@@ -1,0 +1,5 @@
+title_en = In the Hall of the Mountain King
+title_ru = В пещере горного короля
+composer_en = E. Grieg - Peer Gynt
+composer_ru = Э. Григ - «Пер Гюнт»
+credit = MIDI: Mutopia Project (public domain)

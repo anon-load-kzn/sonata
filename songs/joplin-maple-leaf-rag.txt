@@ -1,0 +1,5 @@
+title_en = Maple Leaf Rag
+title_ru = Регтайм кленового листа
+composer_en = S. Joplin
+composer_ru = С. Джоплин
+credit = MIDI: Mutopia Project (public domain)

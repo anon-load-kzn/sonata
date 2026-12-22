@@ -1,0 +1,5 @@
+title_en = Gymnopédie No. 1
+title_ru = Гимнопедия № 1
+composer_en = E. Satie
+composer_ru = Э. Сати
+credit = MIDI: Mutopia Project (public domain)

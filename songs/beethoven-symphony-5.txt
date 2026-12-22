@@ -1,0 +1,5 @@
+title_en = Symphony No. 5 (1st movement)
+title_ru = Симфония № 5 (1-я часть)
+composer_en = L. v. Beethoven - Op. 67
+composer_ru = Л. ван Бетховен - соч. 67
+credit = MIDI: Mutopia Project (public domain)

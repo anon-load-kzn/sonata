@@ -1,0 +1,5 @@
+title_en = The Four Seasons: Autumn (I. Allegro)
+title_ru = Времена года: Осень (I. Allegro)
+composer_en = A. Vivaldi - Violin Concerto Op. 8 No. 3, RV 293
+composer_ru = А. Вивальди - Концерт для скрипки, соч. 8 № 3, RV 293
+credit = MIDI: Mutopia Project (CC BY-SA 3.0)

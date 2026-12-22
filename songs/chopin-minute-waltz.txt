@@ -1,0 +1,5 @@
+title_en = Minute Waltz
+title_ru = Вальс-минутка
+composer_en = F. Chopin - Waltz Op. 64 No. 1
+composer_ru = Ф. Шопен - Вальс, соч. 64 № 1
+credit = MIDI: Mutopia Project (public domain)

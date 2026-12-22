@@ -12,17 +12,38 @@
 с Celeron N2808 и 4 ГБ памяти. Графика в стиле *hi-bit* с современным оформлением «металл и стекло» (пиксель-арт 455×256 с увеличением ×3)
 и пианино, синтезируемое в реальном времени: звуковых файлов нет, звук создаётся прямо из MIDI-партитуры (пианино, FM-синтезатор в стиле 16-битных приставок и ударные).
 
-## Мелодии
-| Произведение | Композитор |
-|---|---|
-| **Лунная соната** (1-я часть) | Л. ван Бетховен |
-| **Времена года: Весна** (I. Allegro) | А. Вивальди |
-| **Времена года: Лето** (III. Presto) | А. Вивальди |
-| **Времена года: Зима** (I. Allegro non molto) | А. Вивальди |
-| **Травиата: Застольная** (*Libiamo ne' lieti calici*) | Дж. Верди |
-| **Долина солнечных петель** — оригинальная, в стиле 16 бит | Anon.Load |
-| **Бирюзовый берег** — оригинальная, в стиле 16 бит | Anon.Load |
-| **Рывок по неоновому каньону** — оригинальная, в стиле 16 бит | Anon.Load |
+## Мелодии (29)
+| Произведение | Композитор | Источник / лицензия |
+|---|---|---|
+| **Ария на струне соль** | И. С. Бах - Оркестровая сюита № 3, BWV 1068 | Mutopia Project (public domain) |
+| **Токката и фуга ре минор** | И. С. Бах - BWV 565 | Mutopia Project (public domain) |
+| **К Элизе** | Л. ван Бетховен - Багатель WoO 59 | Mutopia Project (public domain) |
+| **Лунная соната** | Л. ван Бетховен - Соната № 14, 1-я часть | Mutopia Project (CC BY-SA 2.5) |
+| **Ода к радости** | Л. ван Бетховен - Симфония № 9 | Mutopia Project (public domain) |
+| **Симфония № 5 (1-я часть)** | Л. ван Бетховен - соч. 67 | Mutopia Project (public domain) |
+| **Кармен: Увертюра** | Ж. Бизе - «Кармен» | Mutopia Project (CC BY-SA 2.5) |
+| **Вальс-минутка** | Ф. Шопен - Вальс, соч. 64 № 1 | Mutopia Project (public domain) |
+| **Ноктюрн, соч. 9 № 2** | Ф. Шопен | Mutopia Project (CC BY-SA 3.0) |
+| **Лунный свет** | К. Дебюсси - «Бергамасская сюита» | Mutopia Project (public domain) |
+| **В пещере горного короля** | Э. Григ - «Пер Гюнт» | Mutopia Project (public domain) |
+| **Аллилуйя** | Г. Ф. Гендель - «Мессия» | Mutopia Project (public domain) |
+| **Регтайм кленового листа** | С. Джоплин | Mutopia Project (public domain) |
+| **Артист эстрады** | С. Джоплин | Mutopia Project (public domain) |
+| **Рывок по неоновому каньону** | Anon.Load - оригинальная мелодия в стиле 16 бит | Original composition (GPL-3.0) |
+| **Долина солнечных петель** | Anon.Load - оригинальная мелодия в стиле 16 бит | Original composition (GPL-3.0) |
+| **Бирюзовый берег** | Anon.Load - оригинальная мелодия в стиле 16 бит | Original composition (GPL-3.0) |
+| **Свадебный марш** | Ф. Мендельсон - «Сон в летнюю ночь» | Mutopia Project (CC BY-SA 4.0) |
+| **Маленькая ночная серенада (I. Allegro)** | В. А. Моцарт - Серенада № 13, K. 525 | Mutopia Project (public domain) |
+| **Турецкий марш** | В. А. Моцарт - Соната № 11, K. 331 | Mutopia Project (public domain) |
+| **Гимнопедия № 1** | Э. Сати | Mutopia Project (public domain) |
+| **На прекрасном голубом Дунае** | И. Штраус (сын) - главная тема | Mutopia Project (CC BY-SA 4.0) |
+| **Лебединое озеро: Неаполитанский танец** | П. И. Чайковский | Mutopia Project (public domain) |
+| **Травиата: Застольная (Libiamo)** | Дж. Верди - «Травиата», I акт | Mutopia Project (public domain) |
+| **Риголетто: Сердце красавицы** | Дж. Верди - «Риголетто», III акт (тема в обработке Anon.Load) | Verdi's theme (public domain), after W. V. Wallace's 1855 transcription |
+| **Времена года: Осень (I. Allegro)** | А. Вивальди - Концерт для скрипки, соч. 8 № 3, RV 293 | Mutopia Project (CC BY-SA 3.0) |
+| **Времена года: Весна (I. Allegro)** | А. Вивальди - Концерт для скрипки, соч. 8 № 1, RV 269 | Mutopia Project (CC BY-SA 3.0) |
+| **Времена года: Лето (III. Presto)** | А. Вивальди - Концерт для скрипки, соч. 8 № 2, RV 315 | Mutopia Project (CC BY-SA 3.0) |
+| **Времена года: Зима (I. Allegro non molto)** | А. Вивальди - Концерт для скрипки, соч. 8 № 4, RV 297 | Mutopia Project (CC BY-SA 3.0) |
 
 Оркестровые произведения звучат на синтезированном пианино; вы играете партию солиста / мелодию.
 
@@ -94,11 +115,10 @@ SDL_VIDEODRIVER=offscreen ALSOFT_DRIVERS=null SONATA_TEST=1 SONATA_LANG=ru love 
 ## Лицензия
 - **Код:** [GPL-3.0](LICENSE). Его можно использовать, изучать, улучшать и распространять;
   распространяемые изменённые версии тоже должны оставаться свободными.
-- **Музыка:** сами произведения — общественное достояние. MIDI-файлы взяты из [Mutopia Project](https://www.mutopiaproject.org):
-  - Лунная соната ([№ 276](https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=276)) — [CC BY-SA 2.5](https://creativecommons.org/licenses/by-sa/2.5/)
-  - Весна, Лето, Зима ([301](https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=301), [336](https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=336), [351](https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=351)) — [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/)
-  - Травиата, Застольная ([1215](https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=1215)) — общественное достояние
-  - Три оригинальные мелодии написаны Anon.Load и распространяются по GPL-3.0, как и код.
+- **Музыка:** все классические произведения находятся в общественном достоянии. Источник и лицензия каждой
+  мелодии указаны в таблице [Мелодии](#мелодии-29): большинство MIDI-файлов взято из [Mutopia Project](https://www.mutopiaproject.org)
+  (общественное достояние или Creative Commons BY-SA). Оригинальные мелодии и обработка *La donna è mobile* —
+  авторства Anon.Load, по лицензии GPL-3.0, как и код.
 - **Шрифт:** DejaVu Sans, лицензия Bitstream Vera (см. [fonts/LICENSE-DejaVu.txt](fonts/LICENSE-DejaVu.txt)).
 
 ---

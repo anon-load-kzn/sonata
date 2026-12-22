@@ -246,6 +246,10 @@ local function startGame()
   }
   piano.silence()
   state = "playing"
+  if TEST then
+    print(("chart %s: %d notes to play in %.0f s (%.1f per second)"):format(song.file, #chart, finish,
+      #chart / math.max(1, finish)))
+  end
 end
 
 local function finishGame(lost)

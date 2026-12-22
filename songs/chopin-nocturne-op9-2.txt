@@ -1,0 +1,5 @@
+title_en = Nocturne Op. 9 No. 2
+title_ru = Ноктюрн, соч. 9 № 2
+composer_en = F. Chopin
+composer_ru = Ф. Шопен
+credit = MIDI: Mutopia Project (CC BY-SA 3.0)

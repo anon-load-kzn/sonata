@@ -12,17 +12,38 @@ Built for **old and modest PCs**: it runs at 60 FPS on a netbook with a Celeron 
 *Hi-bit* graphics with a modern metal-and-glass look (pixel art at 455×256, scaled ×3) and a piano synthesized in real time:
 there are no audio files, the sound comes straight from the MIDI score (piano, 16-bit FM-style synth and drums).
 
-## Songs
-| Piece | Composer |
-|---|---|
-| **Moonlight Sonata** (1st movement) | L. v. Beethoven |
-| **The Four Seasons: Spring** (I. Allegro) | A. Vivaldi |
-| **The Four Seasons: Summer** (III. Presto) | A. Vivaldi |
-| **The Four Seasons: Winter** (I. Allegro non molto) | A. Vivaldi |
-| **La traviata: Brindisi** (*Libiamo ne' lieti calici*) | G. Verdi |
-| **Sunny Loop Valley** — original, 16-bit style | Anon.Load |
-| **Turquoise Shore** — original, 16-bit style | Anon.Load |
-| **Neon Canyon Dash** — original, 16-bit style | Anon.Load |
+## Songs (29)
+| Piece | Composer | Source / license |
+|---|---|---|
+| **Air on the G String** | J. S. Bach - Orchestral Suite No. 3, BWV 1068 | Mutopia Project (public domain) |
+| **Toccata and Fugue in D minor** | J. S. Bach - BWV 565 | Mutopia Project (public domain) |
+| **Für Elise** | L. v. Beethoven - Bagatelle WoO 59 | Mutopia Project (public domain) |
+| **Moonlight Sonata** | L. v. Beethoven - Piano Sonata No. 14, 1st movement | Mutopia Project (CC BY-SA 2.5) |
+| **Ode to Joy** | L. v. Beethoven - Symphony No. 9 | Mutopia Project (public domain) |
+| **Symphony No. 5 (1st movement)** | L. v. Beethoven - Op. 67 | Mutopia Project (public domain) |
+| **Carmen: Prelude** | G. Bizet - Carmen | Mutopia Project (CC BY-SA 2.5) |
+| **Minute Waltz** | F. Chopin - Waltz Op. 64 No. 1 | Mutopia Project (public domain) |
+| **Nocturne Op. 9 No. 2** | F. Chopin | Mutopia Project (CC BY-SA 3.0) |
+| **Clair de Lune** | C. Debussy - Suite bergamasque | Mutopia Project (public domain) |
+| **In the Hall of the Mountain King** | E. Grieg - Peer Gynt | Mutopia Project (public domain) |
+| **Hallelujah Chorus** | G. F. Handel - Messiah | Mutopia Project (public domain) |
+| **Maple Leaf Rag** | S. Joplin | Mutopia Project (public domain) |
+| **The Entertainer** | S. Joplin | Mutopia Project (public domain) |
+| **Neon Canyon Dash** | Anon.Load - original song, 16-bit style | Original composition (GPL-3.0) |
+| **Sunny Loop Valley** | Anon.Load - original song, 16-bit style | Original composition (GPL-3.0) |
+| **Turquoise Shore** | Anon.Load - original song, 16-bit style | Original composition (GPL-3.0) |
+| **Wedding March** | F. Mendelssohn - A Midsummer Night's Dream | Mutopia Project (CC BY-SA 4.0) |
+| **Eine kleine Nachtmusik (I. Allegro)** | W. A. Mozart - Serenade No. 13, K. 525 | Mutopia Project (public domain) |
+| **Rondo alla Turca** | W. A. Mozart - Piano Sonata No. 11, K. 331 | Mutopia Project (public domain) |
+| **Gymnopédie No. 1** | E. Satie | Mutopia Project (public domain) |
+| **The Blue Danube** | J. Strauss II - main theme | Mutopia Project (CC BY-SA 4.0) |
+| **Swan Lake: Neapolitan Dance** | P. I. Tchaikovsky | Mutopia Project (public domain) |
+| **La traviata: Brindisi (Libiamo)** | G. Verdi - La traviata, Act I | Mutopia Project (public domain) |
+| **Rigoletto: La donna è mobile** | G. Verdi - Rigoletto, Act III (theme arranged by Anon.Load) | Verdi's theme (public domain), after W. V. Wallace's 1855 transcription |
+| **The Four Seasons: Autumn (I. Allegro)** | A. Vivaldi - Violin Concerto Op. 8 No. 3, RV 293 | Mutopia Project (CC BY-SA 3.0) |
+| **The Four Seasons: Spring (I. Allegro)** | A. Vivaldi - Violin Concerto Op. 8 No. 1, RV 269 | Mutopia Project (CC BY-SA 3.0) |
+| **The Four Seasons: Summer (III. Presto)** | A. Vivaldi - Violin Concerto Op. 8 No. 2, RV 315 | Mutopia Project (CC BY-SA 3.0) |
+| **The Four Seasons: Winter (I. Allegro non molto)** | A. Vivaldi - Violin Concerto Op. 8 No. 4, RV 297 | Mutopia Project (CC BY-SA 3.0) |
 
 Orchestral pieces are played on the synthesized piano; you play the solo/melody line.
 
@@ -92,11 +113,10 @@ The game plays itself and saves screenshots to `~/.local/share/love/sonata/`.
 
 ## License
 - **Code:** [GPL-3.0](LICENSE). You may use, study, improve and share it; modified versions you distribute must stay free too.
-- **Music:** the compositions are in the public domain. The MIDI files come from the [Mutopia Project](https://www.mutopiaproject.org):
-  - Moonlight Sonata ([piece 276](https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=276)) — [CC BY-SA 2.5](https://creativecommons.org/licenses/by-sa/2.5/)
-  - Spring, Summer, Winter ([301](https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=301), [336](https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=336), [351](https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=351)) — [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/)
-  - La traviata, Brindisi ([1215](https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=1215)) — public domain
-  - The three original songs are by Anon.Load, under GPL-3.0 like the code.
+- **Music:** all the classical compositions are in the public domain. Each song's source and license is in the
+  [Songs](#songs-29) table: most MIDI files come from the [Mutopia Project](https://www.mutopiaproject.org)
+  (public domain or Creative Commons BY-SA). The original songs and the *La donna è mobile* arrangement are by
+  Anon.Load, under GPL-3.0 like the code.
 - **Font:** DejaVu Sans, Bitstream Vera license (see [fonts/LICENSE-DejaVu.txt](fonts/LICENSE-DejaVu.txt)).
 
 ---

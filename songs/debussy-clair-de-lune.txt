@@ -1,0 +1,5 @@
+title_en = Clair de Lune
+title_ru = Лунный свет
+composer_en = C. Debussy - Suite bergamasque
+composer_ru = К. Дебюсси - «Бергамасская сюита»
+credit = MIDI: Mutopia Project (public domain)

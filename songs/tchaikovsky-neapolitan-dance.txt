@@ -1,0 +1,5 @@
+title_en = Swan Lake: Neapolitan Dance
+title_ru = Лебединое озеро: Неаполитанский танец
+composer_en = P. I. Tchaikovsky
+composer_ru = П. И. Чайковский
+credit = MIDI: Mutopia Project (public domain)

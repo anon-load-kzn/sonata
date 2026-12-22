@@ -1,0 +1,5 @@
+title_en = Rigoletto: La donna è mobile
+title_ru = Риголетто: Сердце красавицы
+composer_en = G. Verdi - Rigoletto, Act III (theme arranged by Anon.Load)
+composer_ru = Дж. Верди - «Риголетто», III акт (тема в обработке Anon.Load)
+credit = Verdi's theme (public domain), after W. V. Wallace's 1855 transcription

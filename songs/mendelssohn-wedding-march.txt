@@ -1,0 +1,5 @@
+title_en = Wedding March
+title_ru = Свадебный марш
+composer_en = F. Mendelssohn - A Midsummer Night's Dream
+composer_ru = Ф. Мендельсон - «Сон в летнюю ночь»
+credit = MIDI: Mutopia Project (CC BY-SA 4.0)
