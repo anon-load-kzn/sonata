@@ -43,16 +43,59 @@ if TEST then
   end
 end
 
+---------------------------------------------------------------- crisp text layer
+-- The landscape and the shapes are pixel art drawn at 455x256 and scaled up, but text is
+-- queued here and drawn afterwards at the real screen resolution, so it is always sharp
+-- (important for Cyrillic, which is unreadable at tiny pixel sizes).
+local FONT_FILE = "fonts/DejaVuSans.ttf"
+local UI_SIZES = { small = 8, medium = 15, big = 30 }
+local uiScale, uiFonts = 0, {}
+local textQueue = {}
+local currentFont
+
+local function uiFontProxy(key)          -- measures in canvas units, like a normal font
+  return {
+    key = key,
+    getWidth = function(self, t) return uiFonts[self.key]:getWidth(t) / uiScale end,
+    getHeight = function(self) return uiFonts[self.key]:getHeight() / uiScale end,
+  }
+end
+
+local function updateUIScale(s)
+  if s == uiScale then return end
+  uiScale = s
+  for key, size in pairs(UI_SIZES) do uiFonts[key] = lg.newFont(FONT_FILE, size * s, "normal") end
+end
+
+local function setUIFont(f) currentFont = f end
+
+local function uiPrint(text, x, y)
+  local r, g, b, a = lg.getColor()
+  local sx, sy, sw, sh = lg.getScissor()
+  textQueue[#textQueue + 1] = { text, x, y, currentFont.key, r, g, b, a, sx, sy, sw, sh }
+end
+
+local function flushText(ox, oy, s)
+  for _, e in ipairs(textQueue) do
+    lg.setFont(uiFonts[e[4]])
+    if e[9] then lg.setScissor(ox + e[9] * s, oy + e[10] * s, e[11] * s, e[12] * s) else lg.setScissor() end
+    lg.setColor(e[5], e[6], e[7], e[8])
+    lg.print(e[1], math.floor(ox + e[2] * s + 0.5), math.floor(oy + e[3] * s + 0.5))
+  end
+  lg.setScissor()
+  textQueue = {}
+end
+
 ---------------------------------------------------------------- helpers
 local function T() return lang.t() end
 
 local function centered(text, y, font, color)
-  lg.setFont(font)
+  setUIFont(font)
   local x = math.floor((W - font:getWidth(text)) / 2)
   lg.setColor(0, 0, 0, 0.6)
-  lg.print(text, x + 1, y + 1)
+  uiPrint(text, x + 1, y + 1)
   lg.setColor(color or { 1, 1, 1 })
-  lg.print(text, x, y)
+  uiPrint(text, x, y)
 end
 
 -- Show the real key names of the user's keyboard layout (on AZERTY, Dvorak... the letters differ)
@@ -328,19 +371,19 @@ end
 
 -- Chrome text: steel base, bright upper half, dark "horizon" line in the middle
 local function chromeText(text, y, font)
-  lg.setFont(font)
+  setUIFont(font)
   local x = math.floor((W - font:getWidth(text)) / 2)
   local h = font:getHeight()
   lg.setColor(0, 0, 0, 0.7)
-  lg.print(text, x + 1, y + 2)
+  uiPrint(text, x + 1, y + 2)
   lg.setColor(0.55, 0.6, 0.72)
-  lg.print(text, x, y)
+  uiPrint(text, x, y)
   lg.setScissor(0, y, W, math.floor(h * 0.52))
   lg.setColor(0.96, 0.97, 1)
-  lg.print(text, x, y)
+  uiPrint(text, x, y)
   lg.setScissor(0, y + math.floor(h * 0.52), W, 1)
   lg.setColor(0.35, 0.38, 0.5)
-  lg.print(text, x, y)
+  uiPrint(text, x, y)
   lg.setScissor()
 end
 
@@ -390,7 +433,7 @@ local function drawGame()
   end
 
   -- receptors
-  lg.setFont(fontSmall)
+  setUIFont(fontSmall)
   for l = 1, 4 do
     local col = COLORS[l]
     local x = LANE_X0 + (l - 1) * LANE_W + 4
@@ -405,7 +448,7 @@ local function drawGame()
     lg.setColor(1, 1, 1, 0.7)
     lg.rectangle("fill", x + 3, HIT_Y - 6, 10, 1)
     lg.setColor(1, 1, 1, g.held[l] and 1 or 0.6)
-    lg.print(laneLabels[l], x + 11 - math.floor(fontSmall:getWidth(laneLabels[l]) / 2), HIT_Y + 8)
+    uiPrint(laneLabels[l], x + 11 - math.floor(fontSmall:getWidth(laneLabels[l]) / 2), HIT_Y + 8)
   end
 
   -- falling notes
@@ -426,40 +469,40 @@ local function drawGame()
   end
   for _, p in ipairs(g.popups) do
     local text = p.kind == "miss" and tr.miss or tr.judgements[p.kind]
-    lg.setFont(fontMedium)
+    setUIFont(fontMedium)
     local y = math.floor(HIT_Y - 40 - (0.6 - p.life) * 30)
     local x = math.floor(W / 2 - fontMedium:getWidth(text) / 2)
     lg.setColor(0, 0, 0, p.life * 1.5)
-    lg.print(text, x + 1, y + 1)
+    uiPrint(text, x + 1, y + 1)
     lg.setColor(p.color[1], p.color[2], p.color[3], math.min(1, p.life * 2.5))
-    lg.print(text, x, y)
+    uiPrint(text, x, y)
   end
 
   -- score (left side)
   glassPanel(4, 4, 150, g.combo >= 2 and 68 or 40)
-  lg.setFont(fontSmall)
+  setUIFont(fontSmall)
   lg.setColor(0.8, 0.75, 0.95)
   local title = lang.pick(g.song.title)
   if fontSmall:getWidth(title) > 140 then           -- shorten long titles so they stay inside the panel
     while fontSmall:getWidth(title .. "…") > 140 do title = title:sub(1, -2):gsub("[\128-\191]+$", "") end
     title = title .. "…"
   end
-  lg.print(title, 8, 8)
-  lg.setFont(fontMedium)
+  uiPrint(title, 8, 8)
+  setUIFont(fontMedium)
   lg.setColor(1, 1, 1)
   local scoreText = tostring(g.score)
-  lg.print(scoreText, 8, 20)
-  lg.setFont(fontSmall)
+  uiPrint(scoreText, 8, 20)
+  setUIFont(fontSmall)
   lg.setColor(STEEL)
-  lg.print(tr.difficulties[difficulty], 14 + fontMedium:getWidth(scoreText), 27)
+  uiPrint(tr.difficulties[difficulty], 14 + fontMedium:getWidth(scoreText), 27)
   if g.combo >= 2 then
-    lg.setFont(fontSmall)
+    setUIFont(fontSmall)
     lg.setColor(1, 0.85, 0.4)
-    lg.print(tr.combo .. " " .. g.combo, 8, 42)
+    uiPrint(tr.combo .. " " .. g.combo, 8, 42)
     local m = multiplier(g.combo)
     if m > 1 then
-      lg.setFont(fontMedium)
-      lg.print("x" .. m, 8, 52)
+      setUIFont(fontMedium)
+      uiPrint("x" .. m, 8, 52)
     end
   end
 
@@ -474,9 +517,9 @@ local function drawGame()
   lg.rectangle("fill", bx, by + bh - filled, 8, filled)
   lg.setColor(1, 1, 1, 0.35)
   lg.rectangle("fill", bx + 1, by + bh - filled, 2, filled)
-  lg.setFont(fontSmall)
+  setUIFont(fontSmall)
   lg.setColor(0.85, 0.8, 0.95)
-  lg.print(tr.crowd, W - 8 - fontSmall:getWidth(tr.crowd), by + bh + 4)
+  uiPrint(tr.crowd, W - 8 - fontSmall:getWidth(tr.crowd), by + bh + 4)
 
   -- song progress
   lg.setColor(1, 1, 1, 0.15)
@@ -513,9 +556,9 @@ local function drawMenu()
   end
   centered(tr.help:format(table.concat(laneLabels, " ")), 220, fontSmall, { 0.7, 0.68, 0.85 })
   centered(s.credit or "", 238, fontSmall, { 0.5, 0.48, 0.65 })
-  lg.setFont(fontSmall)
+  setUIFont(fontSmall)
   lg.setColor(0.6, 0.58, 0.75)
-  lg.print(tr.name, 6, 4)
+  uiPrint(tr.name, 6, 4)
 end
 
 local function drawResult()
@@ -552,28 +595,33 @@ end
 
 ---------------------------------------------------------------- test mode
 local shots = {}
+local pendingShot, shotCanvas
 local function screenshot(name)
   if shots[name] then return end
   shots[name] = true
-  canvas:newImageData():encode("png", "test-" .. lang.current .. "-" .. name .. ".png")
-  print(("shot %s-%s  fps=%d  lua_mem=%dKB"):format(lang.current, name, love.timer.getFPS(),
-    collectgarbage("count")))
+  pendingShot = name                     -- taken at the end of the next love.draw
 end
 
 local function testUpdate()
   if state == "menu" then
-    if clock > 1 then
+    if clock > 1 and not shots.menu then
+      screenshot("menu")
+    elseif shots.menu and not pendingShot then
       local wanted = os.getenv("SONATA_SONG")
       for i, s in ipairs(songs) do
         if wanted and s.file:find(wanted, 1, true) then songIndex = i end
       end
-      screenshot("menu"); difficulty = tonumber(os.getenv("SONATA_DIFF") or "2"); startGame()
+      difficulty = tonumber(os.getenv("SONATA_DIFF") or "2"); startGame()
     end
   elseif state == "playing" then
     local g = game
     for k = g.judgeIdx, math.min(#g.chart, g.judgeIdx + 3) do   -- plays by itself, missing on purpose sometimes
       local c = g.chart[k]
       if not c.judged and g.t >= c.t and k % 9 ~= 0 then press(c.lane); g.held[c.lane] = false end
+    end
+    if g.t > 10 and not shots.fps then
+      shots.fps = true
+      print(("fps while playing: %d"):format(love.timer.getFPS()))
     end
     if g.t > 12 then screenshot("game") end
     if g.t > 25 then finishGame(false) end
@@ -588,13 +636,12 @@ function love.load()
   lg.setDefaultFilter("nearest", "nearest")
   lg.setLineStyle("rough")
   canvas = lg.newCanvas(W, H)
-  -- DejaVu Sans: free font with Latin and Cyrillic letters
-  fontSmall = lg.newFont("fonts/DejaVuSans.ttf", 8, "mono")
-  fontMedium = lg.newFont("fonts/DejaVuSans.ttf", 15, "mono")
-  fontBig = lg.newFont("fonts/DejaVuSans.ttf", 30, "mono")
+  -- DejaVu Sans: free font with Latin and Cyrillic letters (drawn at screen resolution)
+  fontSmall, fontMedium, fontBig = uiFontProxy("small"), uiFontProxy("medium"), uiFontProxy("big")
   scene.load(W, H)
   loadSettings()
   if TEST and os.getenv("SONATA_LANG") then lang.current = os.getenv("SONATA_LANG") end
+  if TEST then love.window.setMode(1365, 768, { fullscreen = false }) end   -- same size as the netbook screen
   loadSongs()
   updateLaneLabels()
   local used = {}
@@ -619,6 +666,11 @@ end
 
 function love.draw()
   local tr = T()
+  local ww, wh = lg.getDimensions()
+  local s = math.max(1, math.floor(math.min(ww / W, wh / H)))
+  updateUIScale(s)
+  textQueue = {}
+
   lg.setCanvas(canvas)
   lg.clear(0, 0, 0)
   if state == "loading" then drawLoading()
@@ -626,6 +678,7 @@ function love.draw()
   elseif state == "playing" or state == "paused" then
     drawGame()
     if state == "paused" then
+      textQueue = {}                    -- hide the game text behind the pause overlay
       lg.setColor(0, 0, 0, 0.6)
       lg.rectangle("fill", 0, 0, W, H)
       glassPanel(100, 80, W - 200, 80)
@@ -635,10 +688,27 @@ function love.draw()
   elseif state == "result" then drawResult() end
   lg.setCanvas()
 
-  local ww, wh = lg.getDimensions()
-  local s = math.max(1, math.floor(math.min(ww / W, wh / H)))
+  -- in test mode the final frame (pixel art + sharp text) is also saved as a PNG
+  if pendingShot then
+    if not shotCanvas or shotCanvas:getWidth() ~= ww or shotCanvas:getHeight() ~= wh then
+      shotCanvas = lg.newCanvas(ww, wh)
+    end
+    lg.setCanvas(shotCanvas)
+    lg.clear(0, 0, 0)
+  end
+  local ox, oy = math.floor((ww - W * s) / 2), math.floor((wh - H * s) / 2)
   lg.setColor(1, 1, 1)
-  lg.draw(canvas, math.floor((ww - W * s) / 2), math.floor((wh - H * s) / 2), 0, s, s)
+  lg.draw(canvas, ox, oy, 0, s, s)
+  flushText(ox, oy, s)
+  if pendingShot then
+    lg.setCanvas()
+    lg.setColor(1, 1, 1)
+    lg.draw(shotCanvas)
+    shotCanvas:newImageData():encode("png", "test-" .. lang.current .. "-" .. pendingShot .. ".png")
+    print(("shot %s-%s  %dx%d  fps=%d  lua_mem=%dKB"):format(lang.current, pendingShot, ww, wh,
+      love.timer.getFPS(), collectgarbage("count")))
+    pendingShot = nil
+  end
 end
 
 ---------------------------------------------------------------- input
