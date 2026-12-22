@@ -29,6 +29,7 @@ lang.text = {
     max_combo = "Max combo: %d",
     tally = "Perfect %d   ·   Good %d   ·   OK %d   ·   Miss %d",
     continue = "ENTER to continue",
+    own_songs = "Your own songs: put .mid files in %s",
   },
   ru = {
     name = "Русский",
@@ -54,6 +55,7 @@ lang.text = {
     max_combo = "Макс. комбо: %d",
     tally = "Идеально %d   ·   Хорошо %d   ·   Неплохо %d   ·   Мимо %d",
     continue = "ENTER — продолжить",
+    own_songs = "Свои мелодии: положите файлы .mid в %s",
   },
 }
 

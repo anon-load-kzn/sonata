@@ -1,0 +1,5 @@
+title_en = Moonlight Sonata
+title_ru = Лунная соната
+composer_en = L. v. Beethoven - Piano Sonata No. 14, 1st movement
+composer_ru = Л. ван Бетховен - Соната № 14, 1-я часть
+credit = MIDI: Mutopia Project (CC BY-SA 2.5)

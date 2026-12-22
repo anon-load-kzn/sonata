@@ -1,13 +1,16 @@
--- Synthesized piano: each note is generated once (at load time) and then
--- simply cloned every time it is played. Very light on CPU and memory.
+-- Synthesizer: every note is generated once (at load time) and then simply cloned
+-- each time it is played. Very light on CPU and memory.
+--   Instruments: "piano" (soft, long decay) and "fm" (bright 16-bit console style pluck).
+--   Drums: General MIDI percussion (channel 10) -> kick, snare, hi-hats, toms, crash.
 local ffi = require("ffi")
 
 local piano = {}
 
 local RATE = 22050        -- samples per second (FM-radio quality: plenty for this)
-local MAX_VOICES = 40     -- maximum notes sounding at the same time
-local CACHE = "piano-v1/" -- generated notes are cached in the save folder: instant load next time
-local samples = {}        -- MIDI note -> template Source
+local MAX_VOICES = 48     -- maximum sounds playing at the same time
+local CACHE = "synth-v2/" -- generated notes are cached in the save folder: instant load next time
+local samples = {}        -- "instrument:note" -> template Source
+local drums = {}
 local pending = {}
 local voices = {}
 local missSound
@@ -16,17 +19,35 @@ piano.total, piano.done = 0, 0
 
 local function frequency(n) return 440 * 2 ^ ((n - 69) / 12) end
 
--- One piano note: a few harmonics that fade out on their own (higher ones faster).
+local INSTRUMENTS = {
+  piano = {
+    length = function(n) return 2.6 * math.min(1.4, math.max(0.6, 1.2 - (n - 60) / 50)) end,
+    tau = function(len) return len / 4 end,
+    harmonics = { 1.0, 0.42, 0.2, 0.1, 0.05 },
+    decay = function(h) return 0.8 + 0.7 * h end,
+    chorus = 0.55, attack = 0.004, gain = 0.22,
+  },
+  fm = {
+    length = function(n) return n < 52 and 0.9 or 0.7 end,
+    tau = function(len) return len / 2.2 end,
+    harmonics = { 1.0, 0.75, 0.5, 0.38, 0.26, 0.16, 0.1 },
+    decay = function(h) return 0.5 + 0.45 * h end,
+    chorus = 0.35, attack = 0.002, gain = 0.15,
+  },
+}
+
+-- One note: a few harmonics that fade out on their own (higher ones faster).
 -- Speed trick: each sine wave is produced by a recurrence (one multiply-add per sample)
 -- instead of calling sin() and exp() per sample, and samples are written straight to
 -- memory through LuaJIT's FFI.
-local function makeNote(n)
+local function makeNote(instrument, n)
+  local ins = INSTRUMENTS[instrument] or INSTRUMENTS.piano
   local f = frequency(n)
-  local length = 2.6 * math.min(1.4, math.max(0.6, 1.2 - (n - 60) / 50))
+  local length = ins.length(n)
   local count = math.floor(length * RATE)
   local sd = love.sound.newSoundData(count, RATE, 16, 1)
   local out = ffi.cast("int16_t*", sd:getFFIPointer())
-  local path = CACHE .. n .. ".raw"
+  local path = CACHE .. instrument .. "-" .. n .. ".raw"
 
   local cached = love.filesystem.getInfo(path) and love.filesystem.read(path)
   if cached and #cached == count * 2 then
@@ -35,19 +56,19 @@ local function makeNote(n)
   end
 
   local w = 2 * math.pi * f / RATE
-  local tau = length / 4
+  local tau = ins.tau(length)
   -- each oscillator: {amplitude, 2cos(w), previous sample, current sample, envelope, decay per sample}
   local osc = {}
   local function add(amp, wh, phase, decay)
     osc[#osc + 1] = { amp, 2 * math.cos(wh), math.sin(phase - wh), math.sin(phase), 1, math.exp(-decay / RATE) }
   end
-  add(0.55, w * 1.0012, 0, 1 / tau)                    -- second string, slightly detuned
-  local harmonics = { 1.0, 0.42, 0.2, 0.1, 0.05 }
-  for h = 1, #harmonics do
-    if f * h < RATE / 2 - 800 then add(harmonics[h], w * h, h, (0.8 + 0.7 * h) / tau) end
+  add(ins.chorus, w * 1.0012, 0, 1 / tau)              -- second string / voice, slightly detuned
+  for h = 1, #ins.harmonics do
+    if f * h < RATE / 2 - 800 then add(ins.harmonics[h], w * h, h, ins.decay(h) / tau) end
   end
-  local attack = math.floor(0.004 * RATE)
-  local scale = 0.22 * 32767
+  local attack = math.floor(ins.attack * RATE)
+  local release = math.floor(0.02 * RATE)              -- tiny fade at the very end: no clicks
+  local scale = ins.gain * 32767
   for i = 0, count - 1 do
     local v = 0
     for k = 1, #osc do
@@ -57,7 +78,8 @@ local function makeNote(n)
       v = v + o[1] * s * o[5]
       o[5] = o[5] * o[6]
     end
-    if i < attack then v = v * i / attack end           -- hammer attack
+    if i < attack then v = v * i / attack end
+    if i > count - release then v = v * (count - i) / release end
     v = v * scale
     if v > 32767 then v = 32767 elseif v < -32768 then v = -32768 end
     out[i] = v
@@ -67,34 +89,85 @@ local function makeNote(n)
   return love.audio.newSource(sd, "static")
 end
 
-local function makeMissSound()
-  local count = math.floor(0.12 * RATE)
+---------------------------------------------------------------- drums
+local function render(seconds, fn)
+  local count = math.floor(seconds * RATE)
   local sd = love.sound.newSoundData(count, RATE, 16, 1)
+  local out = ffi.cast("int16_t*", sd:getFFIPointer())
+  local rnd = love.math.newRandomGenerator(7)
+  local state = { phase = 0, last = 0 }
   for i = 0, count - 1 do
-    local t = i / RATE
-    local v = math.sin(2 * math.pi * 70 * t) * 0.7 + (love.math.random() - 0.5) * 0.4
-    sd:setSample(i, v * math.exp(-t * 30) * 0.3)
+    local v = fn(i / RATE, rnd, state) * 32767
+    if v > 32767 then v = 32767 elseif v < -32768 then v = -32768 end
+    out[i] = v
   end
   return love.audio.newSource(sd, "static")
 end
 
--- Takes the set of notes that will be used; piano.step() generates them a few at a time
+local function sweep(from, to, speed, t, st)  -- sine whose pitch falls (kick drums, toms)
+  local f = to + (from - to) * math.exp(-t * speed)
+  st.phase = st.phase + 2 * math.pi * f / RATE
+  return math.sin(st.phase)
+end
+
+local function hiss(rnd, st)                   -- high-passed noise (cymbals)
+  local x = rnd:random() * 2 - 1
+  local v = x - st.last
+  st.last = x
+  return v * 0.5
+end
+
+local function makeDrums()
+  drums.kick = render(0.35, function(t, _, st) return sweep(160, 45, 30, t, st) * math.exp(-t * 9) * 0.75 end)
+  drums.tom = render(0.35, function(t, _, st) return sweep(260, 110, 18, t, st) * math.exp(-t * 10) * 0.5 end)
+  drums.snare = render(0.25, function(t, rnd, st)
+    return ((rnd:random() * 2 - 1) * 0.55 * math.exp(-t * 20) + sweep(220, 180, 40, t, st) * 0.35 * math.exp(-t * 35))
+  end)
+  drums.rim = render(0.08, function(t, rnd, st)
+    return (sweep(1200, 900, 30, t, st) * 0.4 + (rnd:random() * 2 - 1) * 0.2) * math.exp(-t * 60)
+  end)
+  drums.hat = render(0.06, function(t, rnd, st) return hiss(rnd, st) * math.exp(-t * 70) * 0.5 end)
+  drums.openhat = render(0.3, function(t, rnd, st) return hiss(rnd, st) * math.exp(-t * 11) * 0.4 end)
+  drums.crash = render(1.2, function(t, rnd, st) return hiss(rnd, st) * math.exp(-t * 3.5) * 0.45 end)
+end
+
+-- General MIDI percussion numbers -> our drum sounds
+local GM_DRUMS = {
+  [35] = "kick", [36] = "kick", [37] = "rim", [38] = "snare", [39] = "snare", [40] = "snare",
+  [41] = "tom", [43] = "tom", [45] = "tom", [47] = "tom", [48] = "tom", [50] = "tom",
+  [42] = "hat", [44] = "hat", [46] = "openhat", [51] = "hat", [53] = "hat", [59] = "hat",
+  [49] = "crash", [52] = "crash", [55] = "crash", [57] = "crash",
+}
+
+local function makeMissSound()
+  return render(0.12, function(t, rnd)
+    return (math.sin(2 * math.pi * 70 * t) * 0.7 + (rnd:random() - 0.5) * 0.4) * math.exp(-t * 30) * 0.3
+  end)
+end
+
+---------------------------------------------------------------- public API
+-- used = { piano = {[60]=true, ...}, fm = {...} }; piano.step() then generates them a few at a time
 function piano.prepare(used)
   pending = {}
-  for n in pairs(used) do
-    if not samples[n] then pending[#pending + 1] = n end
+  for instrument, notes in pairs(used) do
+    for n in pairs(notes) do
+      if not samples[instrument .. ":" .. n] then pending[#pending + 1] = { instrument, n } end
+    end
   end
-  table.sort(pending)
+  table.sort(pending, function(a, b) return a[1] .. a[2] < b[1] .. b[2] end)
   piano.total, piano.done = #pending, 0
-  missSound = missSound or makeMissSound()
+  if not missSound then
+    missSound = makeMissSound()
+    makeDrums()
+  end
 end
 
 -- Generates notes for ~30 ms per frame so the loading screen never freezes. Returns true when finished.
 function piano.step()
   local start = love.timer.getTime()
   while #pending > 0 and love.timer.getTime() - start < 0.03 do
-    local n = table.remove(pending, 1)
-    samples[n] = makeNote(n)
+    local p = table.remove(pending, 1)
+    samples[p[1] .. ":" .. p[2]] = makeNote(p[1], p[2])
     piano.done = piano.done + 1
   end
   return #pending == 0
@@ -102,7 +175,7 @@ end
 
 local function sound(source, volume)
   local s = source:clone()
-  s:setVolume(volume)
+  s:setVolume(math.min(1, volume))
   s:play()
   voices[#voices + 1] = s
   if #voices > MAX_VOICES then
@@ -110,9 +183,15 @@ local function sound(source, volume)
   end
 end
 
-function piano.play(n, volume)
-  if not samples[n] then samples[n] = makeNote(n) end
-  sound(samples[n], volume or 0.6)
+function piano.play(n, volume, instrument)
+  instrument = INSTRUMENTS[instrument] and instrument or "piano"
+  local key = instrument .. ":" .. n
+  if not samples[key] then samples[key] = makeNote(instrument, n) end
+  sound(samples[key], volume or 0.6)
+end
+
+function piano.drum(n, volume)
+  sound(drums[GM_DRUMS[n] or "hat"], volume or 0.6)
 end
 
 function piano.miss()

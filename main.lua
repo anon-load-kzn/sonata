@@ -4,6 +4,7 @@
 local piano = require("piano")
 local scene = require("scene")
 local lang = require("lang")
+local midi = require("midi")
 
 local lg = love.graphics
 local W, H = 455, 256                 -- "hi-bit" resolution, scaled x3 to 1365x768
@@ -129,13 +130,37 @@ local function saveBests()
   love.filesystem.write("bests.txt", table.concat(t, "\n"))
 end
 
+-- "moonlight-sonata.mid" -> "Moonlight Sonata" (used when a song has no .txt description)
+local function prettyName(file)
+  local name = file:gsub("%.[mM][iI][dD][iI]?$", ""):gsub("[_%-]+", " ")
+  return (name:gsub("(%a)([%w']*)", function(a, b) return a:upper() .. b end))
+end
+
+-- Songs are plain MIDI files. They are read from the game's "songs" folder and from the
+-- player's own folder (~/.local/share/love/sonata/songs): drop any .mid there and it shows up.
 local function loadSongs()
+  love.filesystem.createDirectory("songs")
   for _, f in ipairs(love.filesystem.getDirectoryItems("songs")) do
-    if f:match("%.lua$") then
-      local ok, s = pcall(function() return love.filesystem.load("songs/" .. f)() end)
-      if ok and type(s) == "table" and s.notes and #s.notes > 0 then
-        s.file = f
-        songs[#songs + 1] = s
+    if f:lower():match("%.midi?$") then
+      local data = love.filesystem.read("songs/" .. f)
+      local ok, notes = pcall(midi.read, data or "")
+      if ok and notes and #notes > 0 then
+        local info = midi.readInfo(love.filesystem.read("songs/" .. f:gsub("%.[^.]+$", ".txt")))
+        local speed = tonumber(info.speed) or 1
+        if speed ~= 1 then
+          for _, n in ipairs(notes) do n[1], n[3] = n[1] / speed, n[3] / speed end
+        end
+        local name = prettyName(f)
+        songs[#songs + 1] = {
+          file = f, notes = notes,
+          title = { en = info.title_en or name, ru = info.title_ru or info.title_en or name },
+          composer = { en = info.composer_en or "", ru = info.composer_ru or info.composer_en or "" },
+          credit = info.credit or "",
+          instrument = info.instrument or "piano",
+          melodyTrack = tonumber(info.melody_track),
+        }
+      else
+        print("Could not read " .. f .. ": " .. tostring(notes))
       end
     end
   end
@@ -144,11 +169,16 @@ end
 
 ---------------------------------------------------------------- chart
 -- The hand carrying the melody is the track with the highest average pitch
+local DRUM_CHANNEL = 9                  -- "channel 10" in General MIDI: percussion
+
 local function melodyTrack(song)
+  if song.melodyTrack then return song.melodyTrack end
   local sum, count = {}, {}
   for _, n in ipairs(song.notes) do
-    sum[n[5]] = (sum[n[5]] or 0) + n[2]
-    count[n[5]] = (count[n[5]] or 0) + 1
+    if n[6] ~= DRUM_CHANNEL then
+      sum[n[5]] = (sum[n[5]] or 0) + n[2]
+      count[n[5]] = (count[n[5]] or 0) + 1
+    end
   end
   local best, avg = nil, -1
   for track, s in pairs(sum) do
@@ -163,7 +193,7 @@ local function buildChart(song, diff)
   local mel = melodyTrack(song)
   local groups = {}
   for i, n in ipairs(song.notes) do
-    if n[5] == mel then
+    if n[5] == mel and n[6] ~= DRUM_CHANNEL then
       local g = groups[#groups]
       if g and n[1] - g.t < 0.03 then g[#g + 1] = i else groups[#groups + 1] = { t = n[1], i } end
     end
@@ -200,7 +230,11 @@ local function startGame()
   local finish = 0
   for _, n in ipairs(song.notes) do finish = math.max(finish, n[1] + math.min(n[3], 2)) end
   -- dense orchestral scores (many notes per second) get a softer accompaniment so it does not saturate
-  local density = #song.notes / math.max(1, finish)
+  local pitched = 0
+  for _, n in ipairs(song.notes) do
+    if n[6] ~= DRUM_CHANNEL then pitched = pitched + 1 end
+  end
+  local density = pitched / math.max(1, finish)
   local accVolume = 0.45 * math.min(1, math.sqrt(6 / density))
   game = {
     song = song, diff = diff, chart = chart, playable = playable, accVolume = accVolume,
@@ -288,7 +322,7 @@ local function press(lane)
       g.maxCombo = math.max(g.maxCombo, g.combo)
       g.score = g.score + j[2] * multiplier(g.combo)
       g.crowd = math.min(1, g.crowd + 0.02)
-      piano.play(g.song.notes[target.note][2], 0.85)
+      piano.play(g.song.notes[target.note][2], 0.85, g.song.instrument)
       popup(idx, COLORS[lane])
       spawnSparks(lane, idx)
       return
@@ -303,9 +337,11 @@ local function updateGame(dt)
 
   -- automatic accompaniment: everything the player does not play
   while g.autoIdx <= #notes and notes[g.autoIdx][1] <= g.t do
-    if not g.playable[g.autoIdx] then
-      local n = notes[g.autoIdx]
-      piano.play(n[2], g.accVolume * n[4])
+    local n = notes[g.autoIdx]
+    if n[6] == DRUM_CHANNEL then
+      piano.drum(n[2], 0.55 * n[4])
+    elseif not g.playable[g.autoIdx] then
+      piano.play(n[2], g.accVolume * n[4], g.song.instrument)
     end
     g.autoIdx = g.autoIdx + 1
   end
@@ -554,8 +590,10 @@ local function drawMenu()
   if math.floor(clock * 2) % 2 == 0 then
     centered(tr.press_play, 176, fontMedium, { 1, 0.95, 0.8 })
   end
-  centered(tr.help:format(table.concat(laneLabels, " ")), 220, fontSmall, { 0.7, 0.68, 0.85 })
-  centered(s.credit or "", 238, fontSmall, { 0.5, 0.48, 0.65 })
+  centered(tr.help:format(table.concat(laneLabels, " ")), 212, fontSmall, { 0.7, 0.68, 0.85 })
+  centered(tr.own_songs:format(love.filesystem.getSaveDirectory() .. "/songs"), 224, fontSmall,
+    { 0.55, 0.53, 0.7 })
+  centered(s.credit or "", 240, fontSmall, { 0.5, 0.48, 0.65 })
   setUIFont(fontSmall)
   lg.setColor(0.6, 0.58, 0.75)
   uiPrint(tr.name, 6, 4)
@@ -643,10 +681,16 @@ function love.load()
   if TEST and os.getenv("SONATA_LANG") then lang.current = os.getenv("SONATA_LANG") end
   if TEST then love.window.setMode(1365, 768, { fullscreen = false }) end   -- same size as the netbook screen
   loadSongs()
+  if TEST then
+    for _, song in ipairs(songs) do print(("song %-32s %5d notes  %s"):format(song.file, #song.notes, song.instrument)) end
+  end
   updateLaneLabels()
   local used = {}
   for _, s in ipairs(songs) do
-    for _, n in ipairs(s.notes) do used[n[2]] = true end
+    used[s.instrument] = used[s.instrument] or {}
+    for _, n in ipairs(s.notes) do
+      if n[6] ~= DRUM_CHANNEL then used[s.instrument][n[2]] = true end
+    end
   end
   piano.prepare(used)
   love.mouse.setVisible(false)

@@ -1,0 +1,6 @@
+title_en = Sunny Loop Valley
+title_ru = Долина солнечных петель
+composer_en = Anon.Load - original song, 16-bit style
+composer_ru = Anon.Load - оригинальная мелодия в стиле 16 бит
+credit = Original composition (GPL-3.0)
+instrument = fm

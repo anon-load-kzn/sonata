@@ -1,0 +1,5 @@
+title_en = La traviata: Brindisi (Libiamo)
+title_ru = Травиата: Застольная (Libiamo)
+composer_en = G. Verdi - La traviata, Act I
+composer_ru = Дж. Верди - «Травиата», I акт
+credit = MIDI: Mutopia Project (public domain)

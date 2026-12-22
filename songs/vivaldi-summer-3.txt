@@ -1,0 +1,5 @@
+title_en = The Four Seasons: Summer (III. Presto)
+title_ru = Времена года: Лето (III. Presto)
+composer_en = A. Vivaldi - Violin Concerto Op. 8 No. 2, RV 315
+composer_ru = А. Вивальди - Концерт для скрипки, соч. 8 № 2, RV 315
+credit = MIDI: Mutopia Project (CC BY-SA 3.0)
