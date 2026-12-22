@@ -1,0 +1,659 @@
+-- SONATA — a rhythm game with classical music
+-- Lanes: S D K L (by physical position, so they work on any keyboard layout).
+-- Gamepad: Left, Down, A, B.   Esc: pause / back.   Tab: language.   F11: fullscreen.
+local piano = require("piano")
+local scene = require("scene")
+local lang = require("lang")
+
+local lg = love.graphics
+local W, H = 455, 256                 -- "hi-bit" resolution, scaled x3 to 1365x768
+local HIT_Y = 222                     -- the line where notes must be hit
+local LANE_W = 30
+local LANE_X0 = math.floor(W / 2 - 2 * LANE_W)
+local INTRO = 3.0                     -- countdown seconds before the first note
+
+-- {window in seconds, points, accuracy value}
+local JUDGEMENTS = { { 0.050, 100, 1.0 }, { 0.100, 70, 0.7 }, { 0.150, 40, 0.4 } }
+local MAX_WINDOW = JUDGEMENTS[#JUDGEMENTS][1]
+
+local DIFFICULTIES = {
+  { gap = 0.95, speed = 85, penalty = 0.035, canLose = false },
+  { gap = 0.48, speed = 110, penalty = 0.06, canLose = true },
+  { gap = 0.30, speed = 140, penalty = 0.08, canLose = true },
+}
+
+local COLORS = { { 0.37, 0.83, 1.00 }, { 0.71, 0.55, 1.00 }, { 1.00, 0.82, 0.37 }, { 1.00, 0.50, 0.66 } }
+local LANE_SCANCODES = { "s", "d", "k", "l" }          -- physical key positions
+local SCANCODE_LANE = { s = 1, d = 2, k = 3, l = 4 }
+local BUTTON_LANE = { dpleft = 1, dpdown = 2, a = 3, b = 4 }
+local laneLabels = { "S", "D", "K", "L" }
+
+local state = "loading"
+local canvas, fontSmall, fontMedium, fontBig
+local songs, bests = {}, {}
+local songIndex, difficulty = 1, 1
+local game, result
+local clock = 0                       -- total running time (animates the background)
+local TEST = os.getenv("SONATA_TEST") -- test mode: plays by itself and saves screenshots
+if TEST then
+  -- print errors to the terminal and quit, instead of showing the error screen
+  function love.errorhandler(msg)
+    print("ERROR: " .. tostring(msg))
+    print(debug.traceback())
+  end
+end
+
+---------------------------------------------------------------- helpers
+local function T() return lang.t() end
+
+local function centered(text, y, font, color)
+  lg.setFont(font)
+  local x = math.floor((W - font:getWidth(text)) / 2)
+  lg.setColor(0, 0, 0, 0.6)
+  lg.print(text, x + 1, y + 1)
+  lg.setColor(color or { 1, 1, 1 })
+  lg.print(text, x, y)
+end
+
+-- Show the real key names of the user's keyboard layout (on AZERTY, Dvorak... the letters differ)
+local function updateLaneLabels()
+  for i, sc in ipairs(LANE_SCANCODES) do
+    local key = love.keyboard.getKeyFromScancode(sc)
+    if key and key ~= "unknown" and key ~= "" then
+      laneLabels[i] = key:upper()
+    else
+      laneLabels[i] = sc:upper()
+    end
+  end
+end
+
+local function bestKey() return songs[songIndex].file .. ":" .. difficulty end
+
+local function loadSettings()
+  if love.filesystem.getInfo("bests.txt") then
+    for line in love.filesystem.lines("bests.txt") do
+      local k, v = line:match("^(.-)=(%d+)$")
+      if k then bests[k] = tonumber(v) end
+    end
+  end
+  local saved = love.filesystem.read("language.txt")
+  if saved and lang.text[saved] then lang.current = saved end
+end
+
+local function saveBests()
+  local t = {}
+  for k, v in pairs(bests) do t[#t + 1] = k .. "=" .. v end
+  love.filesystem.write("bests.txt", table.concat(t, "\n"))
+end
+
+local function loadSongs()
+  for _, f in ipairs(love.filesystem.getDirectoryItems("songs")) do
+    if f:match("%.lua$") then
+      local ok, s = pcall(function() return love.filesystem.load("songs/" .. f)() end)
+      if ok and type(s) == "table" and s.notes and #s.notes > 0 then
+        s.file = f
+        songs[#songs + 1] = s
+      end
+    end
+  end
+  table.sort(songs, function(a, b) return lang.pick(a.title) < lang.pick(b.title) end)
+end
+
+---------------------------------------------------------------- chart
+-- The hand carrying the melody is the track with the highest average pitch
+local function melodyTrack(song)
+  local sum, count = {}, {}
+  for _, n in ipairs(song.notes) do
+    sum[n[5]] = (sum[n[5]] or 0) + n[2]
+    count[n[5]] = (count[n[5]] or 0) + 1
+  end
+  local best, avg = nil, -1
+  for track, s in pairs(sum) do
+    if s / count[track] > avg then best, avg = track, s / count[track] end
+  end
+  return best
+end
+
+-- Choose which notes the player must hit (depending on difficulty) and in which lane.
+-- Lanes follow the melody: if the pitch goes up the lane moves right, if it goes down, left.
+local function buildChart(song, diff)
+  local mel = melodyTrack(song)
+  local groups = {}
+  for i, n in ipairs(song.notes) do
+    if n[5] == mel then
+      local g = groups[#groups]
+      if g and n[1] - g.t < 0.03 then g[#g + 1] = i else groups[#groups + 1] = { t = n[1], i } end
+    end
+  end
+  local chart, playable = {}, {}
+  local lastT, lastPitch, lane = -99, nil, 2
+  for _, g in ipairs(groups) do
+    local top = g[1]
+    for k = 2, #g do
+      if song.notes[g[k]][2] > song.notes[top][2] then top = g[k] end
+    end
+    local n = song.notes[top]
+    local melodic = n[3] >= 0.45 or #g >= 2
+    local gap = g.t - lastT
+    if gap >= diff.gap or (melodic and gap >= diff.gap * 0.5) then
+      if lastPitch then
+        local d = n[2] - lastPitch
+        if d > 0 then lane = lane + (d >= 5 and 2 or 1)
+        elseif d < 0 then lane = lane - (d <= -5 and 2 or 1) end
+        if lane > 4 then lane = 3 elseif lane < 1 then lane = 2 end
+      end
+      chart[#chart + 1] = { t = g.t, lane = lane, note = top }
+      playable[top] = true
+      lastT, lastPitch = g.t, n[2]
+    end
+  end
+  return chart, playable
+end
+
+---------------------------------------------------------------- gameplay
+local function startGame()
+  local song, diff = songs[songIndex], DIFFICULTIES[difficulty]
+  local chart, playable = buildChart(song, diff)
+  local finish = 0
+  for _, n in ipairs(song.notes) do finish = math.max(finish, n[1] + math.min(n[3], 2)) end
+  game = {
+    song = song, diff = diff, chart = chart, playable = playable,
+    t = -INTRO, autoIdx = 1, judgeIdx = 1, drawIdx = 1, finish = finish + 2,
+    score = 0, combo = 0, maxCombo = 0, crowd = 0.5,
+    counts = { 0, 0, 0, 0 },            -- perfect, good, ok, miss
+    popups = {}, sparks = {},
+    held = { false, false, false, false }, glow = { 0, 0, 0, 0 },
+  }
+  piano.silence()
+  state = "playing"
+end
+
+local function finishGame(lost)
+  local g = game
+  local total = g.counts[1] + g.counts[2] + g.counts[3] + g.counts[4]   -- notes already passed
+  local sum = 0
+  for k = 1, 3 do sum = sum + g.counts[k] * JUDGEMENTS[k][3] end
+  local accuracy = total > 0 and sum / total or 0
+  local grade = accuracy >= 0.95 and "S" or accuracy >= 0.85 and "A" or accuracy >= 0.70 and "B"
+      or accuracy >= 0.50 and "C" or "D"
+  if lost then grade = "-" end
+  local k = bestKey()
+  local newBest = not lost and not TEST and g.score > (bests[k] or 0)
+  if newBest then
+    bests[k] = g.score
+    saveBests()
+  end
+  result = { score = g.score, accuracy = accuracy, grade = grade, maxCombo = g.maxCombo,
+    counts = g.counts, newBest = newBest, lost = lost }
+  if lost then piano.miss() end
+  state = "result"
+end
+
+local function multiplier(combo) return math.min(4, 1 + math.floor(combo / 10)) end
+
+local function popup(kind, color)
+  game.popups = { { kind = kind, color = color, life = 0.6 } }
+end
+
+local function spawnSparks(lane, judgement)
+  local x = LANE_X0 + (lane - 0.5) * LANE_W
+  for _ = 1, 14 - judgement * 3 do
+    game.sparks[#game.sparks + 1] = {
+      x = x, y = HIT_Y, vx = love.math.random(-60, 60), vy = love.math.random(-110, -30),
+      life = 0.4 + love.math.random() * 0.3, color = COLORS[lane],
+    }
+  end
+end
+
+local function miss(note)
+  local g = game
+  note.judged = "miss"
+  g.counts[4] = g.counts[4] + 1
+  g.combo = 0
+  g.crowd = math.max(0, g.crowd - g.diff.penalty)
+  popup("miss", { 0.6, 0.6, 0.7 })
+  piano.miss()
+  if g.crowd <= 0 and g.diff.canLose then finishGame(true) end
+end
+
+local function press(lane)
+  local g = game
+  g.held[lane] = true
+  g.glow[lane] = 1
+  local target
+  for k = g.judgeIdx, #g.chart do
+    local c = g.chart[k]
+    if c.t > g.t + MAX_WINDOW then break end
+    if not c.judged and c.lane == lane and math.abs(c.t - g.t) <= MAX_WINDOW then
+      target = c
+      break
+    end
+  end
+  if not target then                    -- pressed with no note: tiny penalty
+    g.crowd = math.max(0, g.crowd - 0.01)
+    return
+  end
+  local d = math.abs(target.t - g.t)
+  for idx, j in ipairs(JUDGEMENTS) do
+    if d <= j[1] then
+      target.judged = idx
+      g.counts[idx] = g.counts[idx] + 1
+      g.combo = g.combo + 1
+      g.maxCombo = math.max(g.maxCombo, g.combo)
+      g.score = g.score + j[2] * multiplier(g.combo)
+      g.crowd = math.min(1, g.crowd + 0.02)
+      piano.play(g.song.notes[target.note][2], 0.85)
+      popup(idx, COLORS[lane])
+      spawnSparks(lane, idx)
+      return
+    end
+  end
+end
+
+local function updateGame(dt)
+  local g = game
+  g.t = g.t + dt
+  local notes = g.song.notes
+
+  -- automatic accompaniment: everything the player does not play
+  while g.autoIdx <= #notes and notes[g.autoIdx][1] <= g.t do
+    if not g.playable[g.autoIdx] then
+      local n = notes[g.autoIdx]
+      piano.play(n[2], 0.45 * n[4])
+    end
+    g.autoIdx = g.autoIdx + 1
+  end
+
+  -- notes that went past without being hit
+  while g.judgeIdx <= #g.chart do
+    local c = g.chart[g.judgeIdx]
+    if c.judged then
+      g.judgeIdx = g.judgeIdx + 1
+    elseif g.t > c.t + MAX_WINDOW then
+      miss(c)
+      if state ~= "playing" then return end
+      g.judgeIdx = g.judgeIdx + 1
+    else
+      break
+    end
+  end
+
+  for l = 1, 4 do g.glow[l] = math.max(0, g.glow[l] - dt * 4) end
+  for i = #g.popups, 1, -1 do
+    local p = g.popups[i]
+    p.life = p.life - dt
+    if p.life <= 0 then table.remove(g.popups, i) end
+  end
+  for i = #g.sparks, 1, -1 do
+    local s = g.sparks[i]
+    s.x, s.y = s.x + s.vx * dt, s.y + s.vy * dt
+    s.vy = s.vy + 300 * dt
+    s.life = s.life - dt
+    if s.life <= 0 then table.remove(g.sparks, i) end
+  end
+
+  if g.t > g.finish then finishGame(false) end
+end
+
+---------------------------------------------------------------- drawing
+local function drawGem(lane, y, grey)
+  local c = grey and { 0.4, 0.4, 0.45 } or COLORS[lane]
+  local x = LANE_X0 + (lane - 1) * LANE_W + 4
+  y = math.floor(y)
+  lg.setColor(c[1] * 0.4, c[2] * 0.4, c[3] * 0.4)
+  lg.rectangle("fill", x, y - 4, 22, 9, 3)
+  lg.setColor(c)
+  lg.rectangle("fill", x + 1, y - 3, 20, 7, 2)
+  lg.setColor(1, 1, 1, grey and 0.2 or 0.85)
+  lg.rectangle("fill", x + 4, y - 3, 12, 1)
+  lg.setColor(c[1] * 0.7, c[2] * 0.7, c[3] * 0.7)
+  lg.rectangle("fill", x + 3, y + 2, 16, 1)
+end
+
+local function drawGame()
+  local g = game
+  local tr = T()
+  scene.draw(clock)
+
+  -- the note highway
+  lg.setColor(0.02, 0.01, 0.08, 0.62)
+  lg.rectangle("fill", LANE_X0 - 3, 0, LANE_W * 4 + 6, H)
+  for l = 1, 4 do
+    if g.glow[l] > 0 then
+      local col = COLORS[l]
+      lg.setColor(col[1], col[2], col[3], g.glow[l] * 0.18)
+      lg.rectangle("fill", LANE_X0 + (l - 1) * LANE_W, 0, LANE_W, HIT_Y)
+    end
+  end
+  lg.setColor(1, 1, 1, 0.08)
+  for l = 1, 3 do lg.rectangle("fill", LANE_X0 + l * LANE_W, 0, 1, H) end
+  -- a beat line every second
+  lg.setColor(1, 1, 1, 0.1)
+  local first = math.ceil(g.t)
+  for b = first, first + 4 do
+    local y = math.floor(HIT_Y - (b - g.t) * g.diff.speed)
+    if y > 0 then lg.rectangle("fill", LANE_X0, y, LANE_W * 4, 1) end
+  end
+
+  -- receptors
+  lg.setFont(fontSmall)
+  for l = 1, 4 do
+    local col = COLORS[l]
+    local x = LANE_X0 + (l - 1) * LANE_W + 4
+    if g.held[l] then
+      lg.setColor(col[1], col[2], col[3], 0.45)
+      lg.rectangle("fill", x, HIT_Y - 5, 22, 11, 3)
+    end
+    lg.setColor(col[1], col[2], col[3], 0.9)
+    lg.rectangle("line", x + 0.5, HIT_Y - 4.5, 21, 10, 3)
+    lg.setColor(1, 1, 1, g.held[l] and 1 or 0.6)
+    lg.print(laneLabels[l], x + 11 - math.floor(fontSmall:getWidth(laneLabels[l]) / 2), HIT_Y + 8)
+  end
+
+  -- falling notes
+  while g.drawIdx <= #g.chart and HIT_Y - (g.chart[g.drawIdx].t - g.t) * g.diff.speed > H + 10 do
+    g.drawIdx = g.drawIdx + 1
+  end
+  for k = g.drawIdx, #g.chart do
+    local c = g.chart[k]
+    local y = HIT_Y - (c.t - g.t) * g.diff.speed
+    if y < -10 then break end
+    if not c.judged then drawGem(c.lane, y)
+    elseif c.judged == "miss" then drawGem(c.lane, y, true) end
+  end
+
+  for _, s in ipairs(g.sparks) do
+    lg.setColor(s.color[1], s.color[2], s.color[3], math.min(1, s.life * 3))
+    lg.rectangle("fill", math.floor(s.x), math.floor(s.y), 2, 2)
+  end
+  for _, p in ipairs(g.popups) do
+    local text = p.kind == "miss" and tr.miss or tr.judgements[p.kind]
+    lg.setFont(fontMedium)
+    local y = math.floor(HIT_Y - 40 - (0.6 - p.life) * 30)
+    local x = math.floor(W / 2 - fontMedium:getWidth(text) / 2)
+    lg.setColor(0, 0, 0, p.life * 1.5)
+    lg.print(text, x + 1, y + 1)
+    lg.setColor(p.color[1], p.color[2], p.color[3], math.min(1, p.life * 2.5))
+    lg.print(text, x, y)
+  end
+
+  -- score (left side)
+  lg.setFont(fontSmall)
+  lg.setColor(0.8, 0.75, 0.95)
+  lg.print(lang.pick(g.song.title) .. "  ·  " .. tr.difficulties[difficulty], 8, 8)
+  lg.setFont(fontMedium)
+  lg.setColor(1, 1, 1)
+  lg.print(tostring(g.score), 8, 20)
+  if g.combo >= 2 then
+    lg.setFont(fontSmall)
+    lg.setColor(1, 0.85, 0.4)
+    lg.print(tr.combo .. " " .. g.combo, 8, 42)
+    local m = multiplier(g.combo)
+    if m > 1 then
+      lg.setFont(fontMedium)
+      lg.print("x" .. m, 8, 52)
+    end
+  end
+
+  -- crowd meter (right side)
+  local bx, by, bh = W - 22, 70, 120
+  lg.setColor(0, 0, 0, 0.6)
+  lg.rectangle("fill", bx - 1, by - 1, 10, bh + 2)
+  local c = g.crowd
+  lg.setColor(c < 0.3 and { 0.95, 0.3, 0.3 } or c < 0.6 and { 1, 0.8, 0.3 } or { 0.4, 0.95, 0.5 })
+  local filled = math.floor(bh * c)
+  lg.rectangle("fill", bx, by + bh - filled, 8, filled)
+  lg.setFont(fontSmall)
+  lg.setColor(0.85, 0.8, 0.95)
+  lg.print(tr.crowd, W - 8 - fontSmall:getWidth(tr.crowd), by + bh + 4)
+
+  -- song progress
+  lg.setColor(1, 1, 1, 0.15)
+  lg.rectangle("fill", 0, 0, W, 2)
+  lg.setColor(0.75, 0.65, 1)
+  lg.rectangle("fill", 0, 0, math.floor(W * math.max(0, g.t) / g.finish), 2)
+
+  if g.t < 0 then
+    centered(tostring(math.ceil(-g.t)), 90, fontBig, { 1, 0.95, 0.8 })
+  end
+end
+
+local function drawMenu()
+  local tr = T()
+  scene.draw(clock)
+  lg.setColor(0, 0, 0, 0.35)
+  lg.rectangle("fill", 0, 0, W, H)
+  centered("SONATA", 22, fontBig, { 1, 0.95, 0.8 })
+  centered(tr.subtitle, 62, fontSmall, { 0.8, 0.75, 0.95 })
+
+  if #songs == 0 then
+    centered(tr.no_songs, 120, fontSmall)
+    return
+  end
+  local s = songs[songIndex]
+  centered("<  " .. lang.pick(s.title) .. "  >", 94, fontMedium)
+  centered(lang.pick(s.composer), 116, fontSmall, { 0.8, 0.75, 0.95 })
+  centered(tr.difficulty .. ":  -  " .. tr.difficulties[difficulty] .. "  +", 138, fontSmall,
+    COLORS[difficulty + 1])
+  centered(tr.best .. ": " .. (bests[bestKey()] or 0), 152, fontSmall, { 1, 0.85, 0.4 })
+  if math.floor(clock * 2) % 2 == 0 then
+    centered(tr.press_play, 176, fontMedium, { 1, 0.95, 0.8 })
+  end
+  centered(tr.help:format(table.concat(laneLabels, " ")), 220, fontSmall, { 0.7, 0.68, 0.85 })
+  centered(s.credit or "", 238, fontSmall, { 0.5, 0.48, 0.65 })
+  lg.setFont(fontSmall)
+  lg.setColor(0.6, 0.58, 0.75)
+  lg.print(tr.name, 6, 4)
+end
+
+local function drawResult()
+  local tr = T()
+  scene.draw(clock)
+  lg.setColor(0, 0, 0, 0.5)
+  lg.rectangle("fill", 0, 0, W, H)
+  local r = result
+  if r.lost then
+    centered(tr.crowd_left, 40, fontMedium, { 0.95, 0.5, 0.5 })
+    centered(tr.try_again, 64, fontSmall, { 0.8, 0.75, 0.95 })
+  else
+    centered(r.grade, 20, fontBig, { 1, 0.85, 0.4 })
+    centered(tr.accuracy:format(math.floor(r.accuracy * 100 + 0.5)), 64, fontSmall)
+  end
+  centered(tr.score:format(r.score), 86, fontMedium)
+  if r.newBest then centered(tr.new_best, 108, fontSmall, { 1, 0.85, 0.4 }) end
+  centered(tr.max_combo:format(r.maxCombo), 126, fontSmall)
+  centered(tr.tally:format(r.counts[1], r.counts[2], r.counts[3], r.counts[4]), 142, fontSmall,
+    { 0.8, 0.75, 0.95 })
+  if math.floor(clock * 2) % 2 == 0 then centered(tr.continue, 190, fontMedium, { 1, 0.95, 0.8 }) end
+end
+
+local function drawLoading()
+  lg.clear(0.03, 0.02, 0.1)
+  centered(T().tuning, 110, fontMedium, { 1, 0.95, 0.8 })
+  local f = piano.total > 0 and piano.done / piano.total or 1
+  lg.setColor(0.3, 0.25, 0.5)
+  lg.rectangle("fill", 128, 140, 200, 6)
+  lg.setColor(0.75, 0.65, 1)
+  lg.rectangle("fill", 128, 140, math.floor(200 * f), 6)
+end
+
+---------------------------------------------------------------- test mode
+local shots = {}
+local function screenshot(name)
+  if shots[name] then return end
+  shots[name] = true
+  canvas:newImageData():encode("png", "test-" .. lang.current .. "-" .. name .. ".png")
+  print(("shot %s-%s  fps=%d  lua_mem=%dKB"):format(lang.current, name, love.timer.getFPS(),
+    collectgarbage("count")))
+end
+
+local function testUpdate()
+  if state == "menu" then
+    if clock > 1 then screenshot("menu"); difficulty = 2; startGame() end
+  elseif state == "playing" then
+    local g = game
+    for k = g.judgeIdx, math.min(#g.chart, g.judgeIdx + 3) do   -- plays by itself, missing on purpose sometimes
+      local c = g.chart[k]
+      if not c.judged and g.t >= c.t and k % 9 ~= 0 then press(c.lane); g.held[c.lane] = false end
+    end
+    if g.t > 12 then screenshot("game") end
+    if g.t > 25 then finishGame(false) end
+  elseif state == "result" then
+    screenshot("result")
+    love.event.quit()
+  end
+end
+
+---------------------------------------------------------------- LÖVE callbacks
+function love.load()
+  lg.setDefaultFilter("nearest", "nearest")
+  lg.setLineStyle("rough")
+  canvas = lg.newCanvas(W, H)
+  -- DejaVu Sans: free font with Latin and Cyrillic letters
+  fontSmall = lg.newFont("fonts/DejaVuSans.ttf", 8, "mono")
+  fontMedium = lg.newFont("fonts/DejaVuSans.ttf", 15, "mono")
+  fontBig = lg.newFont("fonts/DejaVuSans.ttf", 30, "mono")
+  scene.load(W, H)
+  loadSettings()
+  if TEST and os.getenv("SONATA_LANG") then lang.current = os.getenv("SONATA_LANG") end
+  loadSongs()
+  updateLaneLabels()
+  local used = {}
+  for _, s in ipairs(songs) do
+    for _, n in ipairs(s.notes) do used[n[2]] = true end
+  end
+  piano.prepare(used)
+  love.mouse.setVisible(false)
+end
+
+function love.update(dt)
+  dt = math.min(dt, 0.1)                -- if the PC stalls for a moment, do not jump ahead
+  clock = clock + dt
+  if TEST then testUpdate() end
+  if state == "loading" then
+    if piano.step() then state = "menu" end
+  elseif state == "playing" then
+    updateGame(dt)
+  end
+  if state ~= "paused" then piano.cleanup() end
+end
+
+function love.draw()
+  local tr = T()
+  lg.setCanvas(canvas)
+  lg.clear(0, 0, 0)
+  if state == "loading" then drawLoading()
+  elseif state == "menu" then drawMenu()
+  elseif state == "playing" or state == "paused" then
+    drawGame()
+    if state == "paused" then
+      lg.setColor(0, 0, 0, 0.6)
+      lg.rectangle("fill", 0, 0, W, H)
+      centered(tr.paused, 90, fontBig, { 1, 0.95, 0.8 })
+      centered(tr.pause_help, 140, fontSmall)
+    end
+  elseif state == "result" then drawResult() end
+  lg.setCanvas()
+
+  local ww, wh = lg.getDimensions()
+  local s = math.max(1, math.floor(math.min(ww / W, wh / H)))
+  lg.setColor(1, 1, 1)
+  lg.draw(canvas, math.floor((ww - W * s) / 2), math.floor((wh - H * s) / 2), 0, s, s)
+end
+
+---------------------------------------------------------------- input
+local function action(a)              -- menu actions, from keyboard or gamepad
+  if a == "language" and state ~= "playing" then
+    lang.next()
+    love.filesystem.write("language.txt", lang.current)
+    return
+  end
+  if state == "menu" then
+    if #songs == 0 then
+      if a == "back" then love.event.quit() end
+      return
+    end
+    if a == "up" then songIndex = (songIndex - 2) % #songs + 1
+    elseif a == "down" then songIndex = songIndex % #songs + 1
+    elseif a == "left" then difficulty = math.max(1, difficulty - 1)
+    elseif a == "right" then difficulty = math.min(#DIFFICULTIES, difficulty + 1)
+    elseif a == "accept" then startGame()
+    elseif a == "back" then love.event.quit() end
+  elseif state == "playing" then
+    if a == "back" then
+      piano.pause()
+      state = "paused"
+    end
+  elseif state == "paused" then
+    if a == "accept" then
+      piano.resume()
+      state = "playing"
+    elseif a == "back" then
+      piano.silence()
+      state = "menu"
+    end
+  elseif state == "result" then
+    if a == "accept" or a == "back" then state = "menu" end
+  end
+end
+
+local MENU_KEYS = { up = "up", down = "down", left = "left", right = "right", tab = "language",
+  ["return"] = "accept", kpenter = "accept", space = "accept", escape = "back" }
+
+function love.keypressed(key, scancode, isrepeat)
+  if key == "f11" then
+    love.window.setFullscreen(not love.window.getFullscreen(), "desktop")
+    return
+  end
+  if state == "playing" and SCANCODE_LANE[scancode] then
+    if not isrepeat then press(SCANCODE_LANE[scancode]) end
+    return
+  end
+  if MENU_KEYS[key] then action(MENU_KEYS[key]) end
+end
+
+function love.keyreleased(_, scancode)
+  if game and SCANCODE_LANE[scancode] then game.held[SCANCODE_LANE[scancode]] = false end
+end
+
+-- the keyboard layout may change while the game is open
+function love.focus(focused)
+  if focused then updateLaneLabels() end
+end
+
+local MENU_BUTTONS = { dpup = "up", dpdown = "down", dpleft = "left", dpright = "right",
+  a = "accept", start = "accept", back = "back", b = "back", y = "language" }
+
+function love.gamepadpressed(_, button)
+  if state == "playing" then
+    if BUTTON_LANE[button] then press(BUTTON_LANE[button]) return end
+    if button == "start" or button == "back" then action("back") end
+    return
+  end
+  if state == "paused" and button == "start" then action("accept") return end
+  if MENU_BUTTONS[button] then action(MENU_BUTTONS[button]) end
+end
+
+function love.gamepadreleased(_, button)
+  if game and BUTTON_LANE[button] then game.held[BUTTON_LANE[button]] = false end
+end
+
+-- Generic joysticks that LÖVE does not recognise as gamepads: buttons 1-4 are the lanes
+function love.joystickpressed(joy, button)
+  if joy:isGamepad() then return end
+  if state == "playing" and button >= 1 and button <= 4 then
+    press(button)
+  elseif button == 10 or button == 1 then
+    action(state == "playing" and "back" or "accept")
+  end
+end
+
+function love.joystickreleased(joy, button)
+  if not joy:isGamepad() and game and button >= 1 and button <= 4 then game.held[button] = false end
+end
+
+function love.joystickhat(joy, _, dir)
+  if joy:isGamepad() or state == "playing" then return end
+  local m = { u = "up", d = "down", l = "left", r = "right" }
+  if m[dir] then action(m[dir]) end
+end
